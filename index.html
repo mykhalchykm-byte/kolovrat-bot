@@ -283,6 +283,42 @@ html.web { --safe-top: calc(env(safe-area-inset-top, 0px) + 8px); }
 .login .btn { width: 100%; height: 50px; font-size: 16px; }
 .login .err { color: var(--danger); font-size: 14px; min-height: 20px; margin-bottom: 8px; }
 .pushbox { padding: 16px 18px 18px; }
+.hsum { display: flex; align-items: center; gap: 16px; padding: 16px 18px; margin-bottom: 12px; }
+.hsum b { font-size: 20px; letter-spacing: -.01em; }
+.hsum .note { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.hrow { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.hlist > .hrow:first-child { border-top: 0; }
+.hrow.off { opacity: .5; }
+.hchk { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; font-size: 20px; }
+.hchk[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.hchk svg { width: 22px; height: 22px; }
+.hmain { flex: 1; min-width: 0; text-align: left; }
+.hmain b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hmain span { color: var(--muted); font-size: 13px; }
+.hpen { width: 36px; height: 36px; border-radius: 50%; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.hpen svg { width: 18px; height: 18px; }
+.hcard { padding: 14px 16px 16px; margin-bottom: 12px; }
+.hcard .top { display: flex; align-items: center; gap: 10px; }
+.hcard .top b { flex: 1; font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hstats { display: flex; gap: 8px; margin: 12px 0; }
+.hstats > div { flex: 1; background: var(--bg); border-radius: 12px; padding: 8px 6px; text-align: center; }
+.hstats b { display: block; font-size: 18px; }
+.hstats span { font-size: 11px; color: var(--muted); }
+.heat { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.heat .hd { text-align: center; font-size: 10px; color: var(--muted); }
+.heat button, .heat i { aspect-ratio: 1; border-radius: 7px; background: var(--line); display: block; }
+.heat button.on { background: var(--accent); }
+.heat button.miss { background: var(--accent-soft); }
+.heat button.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+.heat i { opacity: .35; }
+.heat i.fut { background: transparent; border: 1px dashed var(--line); opacity: 1; }
+.hbar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.hbar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.hmini { display: flex; gap: 4px; align-items: center; }
+.hfeed { padding: 4px 16px; }
+.hfeed .hrow .hchk { width: 36px; height: 36px; font-size: 17px; border: 0; background: var(--accent-soft); }
+.hchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hchips .chip.emo { min-width: 42px; font-size: 18px; padding: 0 8px; }
 .evw { position: relative; }
 .ev { padding-right: 52px; }
 .pen { position: absolute; right: 0; top: 16px; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
@@ -317,7 +353,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const initData = (tg && tg.initData) || "";
 const DEMO = !initData && location.hash === "#demo"; // перегляд без Telegram: сторінка/#demo
 // Поза Telegram (застосунок на iPhone) вхід за особистим кодом APP_KEY: він лежить лише в цьому пристрої
-const APP_VER = "v12 · закріплена шапка БОТІКа";
+const APP_VER = "v13 · вкладка Завдання";
 const KEY_LS = "kb_app_key";
 const getKey = () => { try { return localStorage.getItem(KEY_LS) || ""; } catch (_) { return ""; } };
 const getTok = () => { try { return localStorage.getItem("kb_dev_token") || ""; } catch (_) { return ""; } };
@@ -394,6 +430,7 @@ function errText(e) {
 
 // ---------- відмальовування ----------
 const ICON = {
+  tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.3l2.5 2.5 4.5-5"/></svg>',
   pen: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 2.8 15.2 5.5 6 14.7 2.8 15.2 3.3 12z"/><path d="M10.8 4.5l2.7 2.7"/></svg>',
   plus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>',
   prev: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3 5 9l6 6"/></svg>',
@@ -412,9 +449,10 @@ function render() {
   let v;
   if (S.tab === "cal") v = viewCal();
   else if (S.tab === "chats") v = S.cv != null ? viewChat() : viewChats();
+  else if (S.tab === "tasks") v = viewTasks();
   else if (S.tab === "ai") v = viewAI();
   else v = viewBot();
-  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "");
+  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "");
   document.body.classList.remove("kb");
   bind();
   syncBack();
@@ -425,6 +463,7 @@ function tabbar() {
   return `<nav class="tabbar"><div class="tabs" role="tablist">
     <button class="tab" role="tab" data-tab="cal" aria-selected="${S.tab === "cal"}">${ICON.cal}Календар</button>
     <button class="tab" role="tab" data-tab="chats" aria-selected="${S.tab === "chats"}">${ICON.chats}Чати</button>
+    <button class="tab" role="tab" data-tab="tasks" aria-selected="${S.tab === "tasks"}">${ICON.tasks}Завдання</button>
     <button class="tab" role="tab" data-tab="ai" aria-selected="${S.tab === "ai"}">${ICON.ai}БОТІК</button>
     <button class="tab" role="tab" data-tab="bot" aria-selected="${S.tab === "bot"}">${ICON.bot}Бот</button>
   </div></nav>`;
@@ -733,6 +772,7 @@ function goTab(t) {
   render();
   if (t !== "ai") window.scrollTo(0, 0);
   if (t === "bot") loadDevices();
+  if (t === "tasks") loadHabits();
   if (t === "chats") loadFeedChats();
   if (t === "ai" && S.msgs === null) loadAI();
 }
@@ -883,6 +923,7 @@ function demoApi(action, body) {
   if (action === "assistant_send") return new Promise((r) => setTimeout(() => { const reply = "Це демо-відповідь. У справжньому застосунку тут відповідає ваш асистент."; D.ai.push({ role: "user", content: body.text }, { role: "assistant", content: reply }); r({ ok: true, reply, events: D.events }); }, 700));
   if (action === "assistant_clear") { D.ai = []; return Promise.resolve({ ok: true }); }
   if (action === "event_edit") { const e = D.events.find((x) => x.id === body.id); if (e) { const ms = new Date(body.start).getTime(); e.title = body.title; e.start_at = new Date(ms).toISOString(); e.end_at = new Date(ms + body.duration_min * 60000).toISOString(); e.notes = body.notes || null; e.remind_min = body.remind_min; } return Promise.resolve({ events: D.events }); }
+  if (action.startsWith("habit")) return Promise.resolve({ habits: [], checks: [], today: todayKey() });
   if (action === "devices") return Promise.resolve({ devices: [{ id: 1, label: "iPhone · застосунок", last_seen: new Date().toISOString(), current: true }, { id: 2, label: "Mac · Safari", last_seen: new Date(Date.now() - 86400000).toISOString(), current: false }] });
   if (action === "device_delete") return Promise.resolve({ devices: [{ id: 1, label: "iPhone · застосунок", last_seen: new Date().toISOString(), current: true }] });
   if (action === "bot_report") return Promise.resolve({ reply: "📊 Аналіз бота\n\n• Це демо-звіт. У справжньому застосунку тут стан бота й поради." });
@@ -906,6 +947,167 @@ function syncThemeColor() {
   const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
   const m = document.querySelector('meta[name="theme-color"]'); if (m && bg) m.setAttribute("content", bg);
 }
+
+// ---------- Завдання (звички) ----------
+const HCATS = ["Здоров'я", "Навчання", "Спорт", "Робота", "Дім", "Інше"];
+const HEMO = ["✅", "💧", "🏃", "📚", "🧘", "💪", "😴", "🥗", "💊", "✍️", "🎯", "🧹"];
+const WDN = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
+const wdOf = (k) => (new Date(k + "T00:00:00Z").getUTCDay() + 6) % 7;
+const weekStart = (k) => addDays(k, -wdOf(k));
+
+async function loadHabits() {
+  if (DEMO) { S.habits = S.habits || []; S.hchecks = S.hchecks || []; S.htoday = todayKey(); return; }
+  if (S.habits === undefined) S.habits = null;
+  try { const j = await api("habits"); S.habits = j.habits || []; S.hchecks = j.checks || []; S.htoday = j.today || todayKey(); S.hErr = null; }
+  catch (e) { S.habits = S.habits || []; S.hchecks = S.hchecks || []; S.hErr = e; }
+  if (S.tab === "tasks") { const y = window.scrollY; render(); window.scrollTo(0, y); }
+}
+function hSets() { const m = {}; for (const c of S.hchecks || []) (m[c.habit_id] = m[c.habit_id] || new Set()).add(String(c.day).slice(0, 10)); return m; }
+const hSched = (h, k) => k >= (h.start_date || "0000") && (h.freq === "daily" || (h.freq === "custom" && (h.days || []).includes(wdOf(k))));
+
+function hstats(h, set, today) {
+  const start = h.start_date || today, o = { cur: 0, best: 0, rate: null, ring: 0, max: 1 };
+  if (h.freq === "weekly") {
+    const T = h.weekly_target || 1, cws = weekStart(today), sws = weekStart(start);
+    const wk = (ws) => { let n = 0; for (let i = 0; i < 7; i++) if (set.has(addDays(ws, i))) n++; return n; };
+    let run = 0;
+    for (let ws = sws; ws <= cws; ws = addDays(ws, 7)) { if (wk(ws) >= T) { run++; o.best = Math.max(o.best, run); } else if (ws !== cws) run = 0; }
+    let ws = cws; if (wk(ws) < T) ws = addDays(ws, -7);
+    while (ws >= sws && wk(ws) >= T) { o.cur++; ws = addDays(ws, -7); }
+    o.ring = Math.min(wk(cws), T); o.max = T; o.unit = "тиж.";
+    let d28 = 0; for (let i = 0; i < 28; i++) if (set.has(addDays(today, -i))) d28++;
+    o.rate = Math.min(100, Math.round(d28 / (T * 4) * 100));
+    return o;
+  }
+  let k = today; if (hSched(h, k) && !set.has(k)) k = addDays(k, -1);
+  for (let i = 0; i < 400 && k >= start; i++, k = addDays(k, -1)) { if (!hSched(h, k)) continue; if (set.has(k)) o.cur++; else break; }
+  let run = 0;
+  for (let d = start; d <= today; d = addDays(d, 1)) { if (!hSched(h, d)) continue; if (set.has(d)) { run++; o.best = Math.max(o.best, run); } else if (d !== today) run = 0; }
+  let sc = 0, dn = 0; for (let i = 0; i < 30; i++) { const d = addDays(today, -i); if (!hSched(h, d)) continue; sc++; if (set.has(d)) dn++; }
+  o.rate = sc ? Math.round(dn / sc * 100) : null;
+  const ws = weekStart(today); let tot = 0, dd = 0;
+  for (let i = 0; i < 7; i++) { const d = addDays(ws, i); if (hSched(h, d)) { tot++; if (set.has(d)) dd++; } }
+  o.ring = dd; o.max = Math.max(tot, 1); o.unit = "дн.";
+  return o;
+}
+function ringSvg(done, max, size = 40, sw = 5) {
+  const r = (size - sw) / 2, c = 2 * Math.PI * r, f = Math.min(done / (max || 1), 1);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-label="${done} з ${max}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${sw}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${size * 0.3}" font-weight="700" fill="var(--ink)">${done}/${max}</text></svg>`;
+}
+const hSub = (h) => [h.freq === "weekly" ? `${h.weekly_target} р. на тиждень` : h.freq === "custom" ? (h.days || []).map((d) => WDN[d]).join(" ") : "щодня", h.category].filter(Boolean).join(" · ");
+
+function viewTasks() {
+  if (S.habits === undefined) loadHabits();
+  const sub = S.hsub || "today";
+  const head = `<header class="dayhead astick"><div class="daymeta"><div class="wd" style="font-size:28px;font-weight:800;letter-spacing:-.02em">Завдання</div><div class="mo">Звички, серії й нагадування</div></div>
+    <div class="hact"><button class="addbtn" data-hnew>${ICON.plus}Нове</button></div></header>
+    <div class="seg" role="tablist" aria-label="Розділ завдань">${[["today", "Сьогодні"], ["prog", "Прогрес"], ["feed", "Стрічка"]].map(([k, t]) => `<button role="tab" data-hsub="${k}" aria-selected="${sub === k}">${t}</button>`).join("")}</div>`;
+  if (S.habits == null) return head + `<p class="note" style="padding:24px 4px;color:var(--muted)">Завантаження…</p>`;
+  if (S.hErr && !S.habits.length) return head + `<div class="empty"><b>Таблиці ще не створено</b>Виконайте habits.sql у Supabase, і вкладка запрацює.</div>`;
+  if (!S.habits.length) return head + `<div class="empty"><b>Поки немає завдань</b>Додайте першу звичку кнопкою «Нове»: щоденну, за днями тижня або з тижневою ціллю.</div>`;
+  const today = S.htoday || todayKey(), sets = hSets();
+  if (sub === "prog") return head + S.habits.map((h, i) => hCard(h, sets[h.id] || new Set(), today, i)).join("");
+  if (sub === "feed") return head + hFeed(sets, today);
+  const due = S.habits.filter((h) => h.freq === "weekly" || hSched(h, today)), rest = S.habits.filter((h) => !due.includes(h));
+  const done = due.filter((h) => (sets[h.id] || new Set()).has(today)).length;
+  const row = (h, on) => { const set = sets[h.id] || new Set(), st = hstats(h, set, today), d = set.has(today); return `<div class="hrow${on ? "" : " off"}">${on ? `<button class="hchk" data-hcheck="${h.id}" aria-pressed="${d}" aria-label="Виконано: ${esc(h.title)}">${d ? ICON.check || "✓" : h.emoji}</button>` : `<span class="hchk" style="border-style:dashed">${h.emoji}</span>`}
+    <div class="hmain"><b>${esc(h.title)}</b><span>${st.cur ? `🔥 ${st.cur} ${st.unit} · ` : ""}${esc(hSub(h))}${h.challenge_days ? ` · челендж ${Math.min(set.size, h.challenge_days)}/${h.challenge_days}` : ""}</span></div>
+    <div class="hmini">${ringSvg(st.ring, st.max, 38, 4)}</div><button class="hpen" data-hedit="${h.id}" aria-label="Змінити: ${esc(h.title)}">${ICON.pen}</button></div>`; };
+  return head + `<section class="block hsum">${ringSvg(done, due.length || 1, 64, 7)}<div><b>${done === due.length && due.length ? "Усе виконано 🎉" : "Сьогодні"}</b><p class="note">Виконано ${done} із ${due.length}</p></div></section>
+    <section class="block hlist" style="padding:4px 16px">${due.map((h) => row(h, true)).join("") || `<p class="note" style="padding:14px 0;color:var(--muted)">На сьогодні нічого не заплановано.</p>`}</section>
+    ${rest.length ? `<h2 style="font-size:14px;color:var(--muted);margin:16px 4px 6px;font-weight:650">Не сьогодні</h2><section class="block hlist" style="padding:4px 16px">${rest.map((h) => row(h, false)).join("")}</section>` : ""}`;
+}
+function hCard(h, set, today, i) {
+  const st = hstats(h, set, today), ws = weekStart(today), cells = [];
+  for (let w = -3; w <= 0; w++) for (let d = 0; d < 7; d++) {
+    const k = addDays(ws, w * 7 + d);
+    if (k > today) cells.push(`<i class="fut"></i>`);
+    else { const on = set.has(k), sc = hSched(h, k) || h.freq === "weekly"; cells.push(sc || on ? `<button class="${on ? "on" : h.freq === "weekly" ? "" : "miss"}${k === today ? " today" : ""}" data-hday="${h.id}:${k}" aria-label="${k}"></button>` : `<i></i>`); }
+  }
+  const ch = h.challenge_days ? `<div style="margin-top:12px;font-size:13px;color:var(--muted)">Челендж: ${Math.min(set.size, h.challenge_days)} із ${h.challenge_days} відміток${set.size >= h.challenge_days ? " · виконано 🎉" : ""}<div class="hbar"><i style="width:${Math.min(100, Math.round(set.size / h.challenge_days * 100))}%"></i></div></div>` : "";
+  return `<section class="block hcard"><div class="top"><span style="font-size:22px">${h.emoji}</span><b>${esc(h.title)}</b>
+    <button class="hpen" data-hmove="${h.id}:-1" aria-label="Вище" ${i === 0 ? "disabled" : ""}>▲</button><button class="hpen" data-hmove="${h.id}:1" aria-label="Нижче" ${i === S.habits.length - 1 ? "disabled" : ""}>▼</button><button class="hpen" data-hedit="${h.id}" aria-label="Змінити">${ICON.pen}</button></div>
+    <div style="color:var(--muted);font-size:13px;margin-top:2px">${esc(hSub(h))}</div>
+    <div class="hstats"><div><b>${st.cur}</b><span>серія, ${st.unit}</span></div><div><b>${st.best}</b><span>найкраща</span></div><div><b>${st.rate == null ? "—" : st.rate + "%"}</b><span>за 4 тижні</span></div><div style="display:flex;align-items:center;justify-content:center">${ringSvg(st.ring, st.max, 44, 5)}</div></div>
+    <div class="heat">${WDN.map((d) => `<div class="hd">${d}</div>`).join("")}${cells.join("")}</div>${ch}</section>`;
+}
+function hFeed(sets, today) {
+  const byId = Object.fromEntries(S.habits.map((h) => [h.id, h])), items = [];
+  for (const h of S.habits) { const st = hstats(h, sets[h.id] || new Set(), today); if ([3, 7, 14, 21, 30, 50, 100].includes(st.cur)) items.push({ ic: "🔥", t: `Серія ${st.cur} ${st.unit}: ${h.title}`, at: null }); if (h.challenge_days && (sets[h.id] || new Set()).size >= h.challenge_days) items.push({ ic: "🏆", t: `Челендж виконано: ${h.title}`, at: null }); }
+  for (const c of (S.hchecks || []).slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 30)) { const h = byId[c.habit_id]; if (h) items.push({ ic: h.emoji, t: `Виконано: ${h.title}`, at: c.created_at, day: String(c.day).slice(0, 10) }); }
+  if (!items.length) return `<div class="empty"><b>Поки порожньо</b>Тут з'являтимуться ваші відмітки, серії й виконані челенджі.</div>`;
+  const fmt = (x) => new Date(x).toLocaleString("uk-UA", { timeZone: S.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return `<section class="block hfeed hlist">${items.map((i) => `<div class="hrow"><span class="hchk">${i.ic}</span><div class="hmain"><b>${esc(i.t)}</b><span>${i.at ? fmt(i.at) : "зараз"}</span></div></div>`).join("")}</section>`;
+}
+function habitSheet() {
+  const d = S.hdraft, chip = (f, v, label, on, cls = "") => `<button type="button" class="chip ${cls}" data-hset="${f}:${v}" aria-pressed="${on}">${label}</button>`;
+  const fld = (t, inner) => `<div class="field"><span>${t}</span>${inner}</div>`;
+  return `<div class="sheet-wrap" data-hclose><form class="sheet" id="hf" role="dialog" aria-label="${d.id ? "Змінити завдання" : "Нове завдання"}"><h3>${d.id ? "Змінити завдання" : "Нове завдання"}</h3>
+    <label class="field"><span>Назва</span><input class="inp" name="title" maxlength="80" required placeholder="Наприклад, пити воду" autocomplete="off" value="${esc(d.title)}"></label>
+    ${fld("Іконка", `<div class="opts">${HEMO.map((e) => chip("emoji", e, e, d.emoji === e, "emo")).join("")}</div>`)}
+    ${fld("Категорія", `<div class="opts">${HCATS.map((c) => chip("category", c, c, d.category === c)).join("")}</div>`)}
+    ${fld("Розклад", `<div class="opts">${chip("freq", "daily", "Щодня", d.freq === "daily")}${chip("freq", "custom", "За днями", d.freq === "custom")}${chip("freq", "weekly", "Тижнева ціль", d.freq === "weekly")}</div>
+      ${d.freq === "custom" ? `<div class="opts" style="margin-top:8px">${WDN.map((n, i) => chip("day", i, n, d.days.includes(i))).join("")}</div>` : ""}
+      ${d.freq === "weekly" ? `<div class="opts" style="margin-top:8px">${[1, 2, 3, 4, 5, 6, 7].map((n) => chip("weekly_target", n, `${n} р.`, d.weekly_target === n)).join("")}</div>` : ""}`)}
+    ${fld("Нагадування", `<div class="opts">${chip("remind", "", "Без нагадування", !d.remind_time)}<input class="inp num" type="time" name="remind" value="${esc(d.remind_time || "")}" aria-label="Час нагадування" style="width:auto;min-width:120px"></div>`)}
+    ${fld("Челендж", `<div class="opts">${[0, 7, 21, 30, 66, 100].map((n) => chip("challenge", n, n ? `${n} дн.` : "Без", (d.challenge_days || 0) === n)).join("")}</div>`)}
+    <div class="acts"><button type="button" class="btn ghost" data-hclose-btn>Скасувати</button>${d.id ? `<button type="button" class="btn ghost danger" data-hdel="${d.id}">Видалити</button>` : ""}<button class="btn" type="submit">Зберегти</button></div></form></div>`;
+}
+function hOpen(h) {
+  S.hdraft = h ? { id: h.id, title: h.title, emoji: h.emoji, category: h.category || "", freq: h.freq, days: [...(h.days || [])], weekly_target: h.weekly_target || 3, remind_time: h.remind_time || "", challenge_days: h.challenge_days || 0 }
+    : { id: null, title: "", emoji: "✅", category: "", freq: "daily", days: [0, 1, 2, 3, 4], weekly_target: 3, remind_time: "", challenge_days: 0 };
+  S.hsheet = true; render();
+}
+function hRefreshSheet() { const w = document.querySelector(".sheet-wrap[data-hclose]"); if (!w) return; const sc = w.querySelector(".sheet").scrollTop; w.outerHTML = habitSheet(); const n = document.querySelector(".sheet-wrap[data-hclose] .sheet"); if (n) n.scrollTop = sc; }
+function hClose() { S.hsheet = false; S.hdraft = null; render(); }
+async function hToggle(id, day) {
+  const set = (hSets()[id]) || new Set(), was = set.has(day);
+  if (was) S.hchecks = S.hchecks.filter((c) => !(c.habit_id === id && String(c.day).slice(0, 10) === day));
+  else S.hchecks = [{ habit_id: id, day, created_at: new Date().toISOString() }, ...S.hchecks];
+  const y = window.scrollY; render(); window.scrollTo(0, y); buzz(was ? "light" : "medium");
+  try { await api("habit_check", { habit_id: id, day, done: !was }); }
+  catch (e) { loadHabits(); toast(errText(e)); }
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target;
+  let b;
+  if ((b = t.closest("[data-hnew]"))) return hOpen(null);
+  if ((b = t.closest("[data-hedit]"))) return hOpen(S.habits.find((h) => h.id === +b.dataset.hedit));
+  if ((b = t.closest("[data-hsub]"))) { S.hsub = b.dataset.hsub; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+  if ((b = t.closest("[data-hcheck]"))) return hToggle(+b.dataset.hcheck, S.htoday || todayKey());
+  if ((b = t.closest("[data-hday]"))) { const [id, day] = b.dataset.hday.split(":"); return hToggle(+id, day); }
+  if ((b = t.closest("[data-hmove]"))) {
+    const [id, dir] = b.dataset.hmove.split(":"), i = S.habits.findIndex((h) => h.id === +id), j = i + +dir;
+    if (j < 0 || j >= S.habits.length) return;
+    [S.habits[i], S.habits[j]] = [S.habits[j], S.habits[i]]; const y = window.scrollY; render(); window.scrollTo(0, y);
+    try { await api("habit_order", { ids: S.habits.map((h) => h.id) }); } catch (e) { toast(errText(e)); }
+    return;
+  }
+  if (t.closest("[data-hclose-btn]") || (t.classList && t.classList.contains("sheet-wrap") && t.hasAttribute("data-hclose"))) return hClose();
+  if ((b = t.closest("[data-hset]")) && S.hdraft) {
+    const i = b.dataset.hset.indexOf(":"), f = b.dataset.hset.slice(0, i), v = b.dataset.hset.slice(i + 1), d = S.hdraft;
+    const ti = document.querySelector("#hf [name=title]"); if (ti) d.title = ti.value;
+    if (f === "emoji") d.emoji = v; else if (f === "category") d.category = d.category === v ? "" : v; else if (f === "freq") d.freq = v;
+    else if (f === "day") { const n = +v; d.days = d.days.includes(n) ? d.days.filter((x) => x !== n) : [...d.days, n].sort(); }
+    else if (f === "weekly_target") d.weekly_target = +v; else if (f === "remind") d.remind_time = ""; else if (f === "challenge") d.challenge_days = +v;
+    return hRefreshSheet();
+  }
+  if ((b = t.closest("[data-hdel]"))) {
+    if (!confirm("Видалити завдання разом з історією?")) return;
+    try { const j = await api("habit_delete", { id: +b.dataset.hdel }); S.habits = j.habits; S.hchecks = j.checks; hClose(); toast("Завдання видалено"); } catch (e) { toast(errText(e)); }
+  }
+});
+document.addEventListener("input", (ev) => { if (S.hdraft && ev.target.name === "title") S.hdraft.title = ev.target.value; if (S.hdraft && ev.target.name === "remind") { S.hdraft.remind_time = ev.target.value; hRefreshSheetChips(); } });
+function hRefreshSheetChips() { const c = document.querySelector('#hf [data-hset="remind:"]'); if (c) c.setAttribute("aria-pressed", String(!S.hdraft.remind_time)); }
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "hf") return; ev.preventDefault();
+  const d = S.hdraft, title = (document.querySelector("#hf [name=title]").value || "").trim();
+  if (!title) return toast("Введіть назву");
+  try {
+    const j = await api("habit_save", { id: d.id, title, emoji: d.emoji, category: d.category, freq: d.freq, days: d.days, weekly_target: d.weekly_target, remind_time: d.remind_time, challenge_days: d.challenge_days || null });
+    S.habits = j.habits; S.hchecks = j.checks; S.htoday = j.today; S.hsheet = false; S.hdraft = null; buzz("medium"); render(); toast(d.id ? "Зміни збережено" : "Завдання додано");
+  } catch (e) { toast(e.code === "db" ? "Створіть таблиці: виконайте habits.sql у Supabase" : errText(e)); }
+});
 
 // ---------- вхід за кодом (iPhone / браузер) ----------
 function showLogin(msg) {
@@ -996,7 +1198,7 @@ async function pushAction(a) {
 }
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-push]"); if (b) pushAction(b.dataset.push); });
 function goFromHash() {
-  const m = /^#go=(cal|chats|ai|bot)(?::(-?\d+))?(?::(ai|del))?$/.exec(location.hash); if (!m) return;
+  const m = /^#go=(cal|chats|tasks|ai|bot)(?::(-?\d+))?(?::(ai|del))?$/.exec(location.hash); if (!m) return;
   history.replaceState(null, "", location.pathname + location.search);
   if (m[1] === "chats" && m[2]) { S.tab = "chats"; openChat(+m[2], m[3]); } else goTab(m[1]);
 }
