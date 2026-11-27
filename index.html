@@ -719,7 +719,7 @@ function render() {
   else if (S.tab === "tasks") v = viewTasks();
   else if (S.tab === "ai") v = viewAI();
   else v = viewBot();
-  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "");
+  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "");
   document.body.classList.remove("kb");
   bind();
   syncBack();
@@ -913,7 +913,7 @@ function viewChat() {
     }).join("");
   }
   return `<div class="cstick"><header class="chead"><button class="back" data-back aria-label="До списку чатів">${ICON.back}</button>
-    <div class="cm"><div class="cn">${esc(c.name)}</div></div></header>
+    <div class="cm"><div class="cn">${esc(c.name)}</div></div>${limited ? "" : `<button class="hpen" data-rename aria-label="Змінити підпис">${ICON.pen}</button>`}</header>
     ${limited ? "" : `<div class="tgl"><span>Бот стежить:</span>
       <button class="chip" data-t="flirt" data-id="${S.cv}" aria-pressed="${!!c.flirt}">Флірт</button>
       <button class="chip" data-t="mood" data-id="${S.cv}" aria-pressed="${!!c.mood}">Настрій</button></div>
@@ -1169,7 +1169,7 @@ function demoApi(action, body) {
   const mk = (id, title, dh, dur, status, extra = {}) => ({ id, title, start_at: new Date(now + dh * 3600e3).toISOString(), end_at: new Date(now + (dh * 60 + dur) * 60e3).toISOString(), notes: null, source_name: null, remind_min: 30, status, ...extra });
   window.__demo ||= {
     events: [mk(1, "Сніданок із Катею", -3, 60, "confirmed", { source_name: "Катя" }), mk(2, "Дзвінок щодо проєкту", 2, 45, "confirmed", { notes: "Підготувати кошторис" }), mk(3, "Кіно", 5, 120, "confirmed", { source_name: "Катя", remind_min: 60 }), mk(4, "Прогулянка в парку", 27, 90, "pending", { source_name: "Оля" })],
-    chats: [{ chat_id: 5, name: "Катя", flirt: true, mood: true }, { chat_id: 6, name: "Оля", flirt: false, mood: true }, { chat_id: 7, name: "Дмитро", flirt: false, mood: false }],
+    chats: [{ chat_id: 5, name: "Катя", orig: "Катя", alias: null, flirt: true, mood: true }, { chat_id: 6, name: "Оля", orig: "Оля", alias: null, flirt: false, mood: true }, { chat_id: 7, name: "Дмитро", orig: "Дмитро", alias: null, flirt: false, mood: false }],
   };
   const D = window.__demo;
   const ago = (min, extra) => ({ at: new Date(now - min * 60e3).toISOString(), ...extra });
@@ -1190,6 +1190,7 @@ function demoApi(action, body) {
     return Promise.resolve({ feed_ready: true, chats: rows });
   }
   if (action === "feed") return Promise.resolve({ has_more: false, items: D.feed[body.chat_id] || [] });
+  if (action === "chat_rename") { const c = D.chats.find((x) => x.chat_id === body.chat_id); if (c) { c.alias = body.alias || null; c.name = c.alias || c.orig; } return Promise.resolve({ ok: true, alias: body.alias || null }); }
   if (action === "assistant_history") return Promise.resolve({ messages: D.ai });
   if (action === "assistant_send") return new Promise((r) => setTimeout(() => { const reply = "Це демо-відповідь. У справжньому застосунку тут відповідає ваш асистент."; D.ai.push({ role: "user", content: body.text }, { role: "assistant", content: reply }); r({ ok: true, reply, events: D.events }); }, 700));
   if (action === "assistant_clear") { D.ai = []; return Promise.resolve({ ok: true }); }
@@ -1382,6 +1383,29 @@ document.addEventListener("submit", async (ev) => {
     const j = await api("habit_save", { id: d.id, title, emoji: d.emoji, category: d.category, freq: d.freq, days: d.days, weekly_target: d.weekly_target, remind_time: d.remind_time, challenge_days: d.challenge_days || null });
     S.habits = j.habits; S.hchecks = j.checks; S.htoday = j.today; S.hsheet = false; S.hdraft = null; buzz("medium"); render(); toast(d.id ? "Зміни збережено" : "Завдання додано");
   } catch (e) { toast(e.code === "db" ? "Створіть таблиці: виконайте habits.sql у Supabase" : errText(e)); }
+});
+
+// ---------- свій підпис людини ----------
+function renameSheet() {
+  const c = (S.cchats || []).find((x) => x.chat_id === S.cv) || {};
+  return `<div class="sheet-wrap" data-rclose><form class="sheet" id="rf" role="dialog" aria-label="Підпис людини"><h3>Як підписати людину</h3>
+    <label class="field"><span>Підпис у застосунку</span><input class="inp" name="alias" maxlength="60" placeholder="${esc(c.orig || c.name || "Ім'я")}" autocomplete="off" value="${esc(c.alias || "")}"></label>
+    <p class="note" style="color:var(--muted);font-size:13px;margin:0 4px 4px">Telegram не передає боту підписи з ваших контактів, тому введіть їх тут один раз. Порожній підпис поверне ім'я з Telegram${c.orig ? ": " + esc(c.orig) : ""}.</p>
+    <div class="acts"><button type="button" class="btn ghost" data-rclose-btn>Скасувати</button><button class="btn" type="submit">Зберегти</button></div></form></div>`;
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target;
+  if (t.closest("[data-rename]")) { S.rsheet = true; render(); const i = $('#rf input[name="alias"]'); if (i) { i.focus(); i.select(); } return; }
+  if (t.closest("[data-rclose-btn]") || (t.classList && t.classList.contains("sheet-wrap") && t.hasAttribute("data-rclose"))) { S.rsheet = false; render(); }
+});
+document.addEventListener("submit", async (ev) => {
+  if (ev.target.id !== "rf") return; ev.preventDefault();
+  const alias = ev.target.alias.value.trim(), id = S.cv;
+  try {
+    const j = await api("chat_rename", { chat_id: id, alias });
+    for (const l of [S.cchats, S.chats]) for (const x of l || []) if (x.chat_id === id) { x.alias = j.alias || null; x.name = j.alias || x.orig || x.name; }
+    S.rsheet = false; buzz("medium"); render(); toast(j.alias ? "Підпис збережено" : "Повернуто ім'я з Telegram");
+  } catch (e) { toast(e.code === "db" ? "Створіть таблицю chat_aliases у Supabase (chat_aliases.sql)" : errText(e)); }
 });
 
 // ---------- вхід за кодом (iPhone / браузер) ----------
