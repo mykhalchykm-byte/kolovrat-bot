@@ -353,7 +353,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const initData = (tg && tg.initData) || "";
 const DEMO = !initData && location.hash === "#demo"; // перегляд без Telegram: сторінка/#demo
 // Поза Telegram (застосунок на iPhone) вхід за особистим кодом APP_KEY: він лежить лише в цьому пристрої
-const APP_VER = "v13 · вкладка Завдання";
+const APP_VER = "v14 · доступ для інших людей (обмежена роль)";
 const KEY_LS = "kb_app_key";
 const getKey = () => { try { return localStorage.getItem(KEY_LS) || ""; } catch (_) { return ""; } };
 const getTok = () => { try { return localStorage.getItem("kb_dev_token") || ""; } catch (_) { return ""; } };
@@ -373,7 +373,7 @@ const setKey = (v) => { try { v ? localStorage.setItem(KEY_LS, v) : localStorage
 if (!initData) document.documentElement.classList.add("web");
 
 const S = {
-  tz: "Europe/Kyiv", tab: "cal", events: [], chats: null, q: "", ai: null, editor: false, hub: [],
+  tz: "Europe/Kyiv", tab: "cal", events: [], chats: null, q: "", ai: null, editor: false, hub: [], role: "admin",
   sel: null, openId: null, sheet: false, loadingChats: false,
   cchats: null, cq: "", cv: null, citems: null, hasMore: false, itemsErr: null, feedErr: null,
   msgs: null, draft: "", busy: false, scrollDown: false,
@@ -445,6 +445,7 @@ const ICON = {
 };
 
 function render() {
+  if (S.role === "member" && ["cal", "tasks", "ai"].includes(S.tab)) S.tab = "chats";
   const app = $("#app");
   let v;
   if (S.tab === "cal") v = viewCal();
@@ -460,11 +461,12 @@ function render() {
 }
 
 function tabbar() {
+  const full = S.role !== "member";
   return `<nav class="tabbar"><div class="tabs" role="tablist">
-    <button class="tab" role="tab" data-tab="cal" aria-selected="${S.tab === "cal"}">${ICON.cal}Календар</button>
+    ${full ? `<button class="tab" role="tab" data-tab="cal" aria-selected="${S.tab === "cal"}">${ICON.cal}Календар</button>` : ""}
     <button class="tab" role="tab" data-tab="chats" aria-selected="${S.tab === "chats"}">${ICON.chats}Чати</button>
-    <button class="tab" role="tab" data-tab="tasks" aria-selected="${S.tab === "tasks"}">${ICON.tasks}Завдання</button>
-    <button class="tab" role="tab" data-tab="ai" aria-selected="${S.tab === "ai"}">${ICON.ai}БОТІК</button>
+    ${full ? `<button class="tab" role="tab" data-tab="tasks" aria-selected="${S.tab === "tasks"}">${ICON.tasks}Завдання</button>` : ""}
+    ${full ? `<button class="tab" role="tab" data-tab="ai" aria-selected="${S.tab === "ai"}">${ICON.ai}БОТІК</button>` : ""}
     <button class="tab" role="tab" data-tab="bot" aria-selected="${S.tab === "bot"}">${ICON.bot}Бот</button>
   </div></nav>`;
 }
@@ -527,7 +529,7 @@ function viewBot() {
   if (S.devices === undefined) loadDevices();
   return `<header class="dayhead"><div class="daymeta"><div class="wd" style="font-size:28px;font-weight:800;letter-spacing:-.02em">Бот</div>
     <div class="mo">Налаштування застосунку</div></div></header>
-    ${settingsBlock()}
+    ${S.role === "member" ? "" : settingsBlock()}
     ${pushBlock()}
     ${devicesBlock()}`;
 }
@@ -587,7 +589,7 @@ function chatRows() {
 
 function viewChats() {
   return `<header class="dayhead"><div class="daymeta"><div class="wd" style="font-size:28px;font-weight:800;letter-spacing:-.02em">Чати</div>
-    <div class="mo">Видалене, змінене, настрій і флірт по кожній людині</div></div></header>
+    <div class="mo">${S.role === "member" ? "Видалене й змінене по кожній людині" : "Видалене, змінене, настрій і флірт по кожній людині"}</div></div></header>
     <input class="search" id="cq" type="search" placeholder="Знайти людину" value="${esc(S.cq)}" aria-label="Знайти людину" autocomplete="off">
     <section class="block" aria-label="Люди"><div id="clist">${chatRows()}</div></section>`;
 }
@@ -627,6 +629,8 @@ function card(it) {
 
 function viewChat() {
   const c = (S.cchats || []).find((x) => x.chat_id === S.cv) || { name: "Чат", flirt: false, mood: false };
+  const limited = S.role === "member";
+  if (limited) S.csub = "del";
   let body = "";
   if (S.citems === null) body = `<div class="empty">Завантаження…</div>`;
   else if (S.itemsErr) body = `<div class="notice">${S.itemsErr.code === "db" ? "Не вдалося прочитати стрічку. Перевірте, що в Supabase створено таблицю <code>feed</code>." : esc(errText(S.itemsErr))}</div>`;
@@ -644,12 +648,12 @@ function viewChat() {
   }
   return `<div class="cstick"><header class="chead"><button class="back" data-back aria-label="До списку чатів">${ICON.back}</button>
     <div class="cm"><div class="cn">${esc(c.name)}</div></div></header>
-    <div class="tgl"><span>Бот стежить:</span>
+    ${limited ? "" : `<div class="tgl"><span>Бот стежить:</span>
       <button class="chip" data-t="flirt" data-id="${S.cv}" aria-pressed="${!!c.flirt}">Флірт</button>
       <button class="chip" data-t="mood" data-id="${S.cv}" aria-pressed="${!!c.mood}">Настрій</button></div>
     <div class="seg" role="tablist" aria-label="Розділ чату">
       <button role="tab" data-sub="del" aria-selected="${S.csub !== "ai"}">Видалене${S.cunread && S.cunread.del ? `<span class="bd">${S.cunread.del}</span>` : ""}</button>
-      <button role="tab" data-sub="ai" aria-selected="${S.csub === "ai"}">Флірт і настрій${S.cunread && S.cunread.ai ? `<span class="bd">${S.cunread.ai}</span>` : ""}</button></div></div>
+      <button role="tab" data-sub="ai" aria-selected="${S.csub === "ai"}">Флірт і настрій${S.cunread && S.cunread.ai ? `<span class="bd">${S.cunread.ai}</span>` : ""}</button></div>`}</div>
     <div id="feed">${body}</div>`;
 }
 
@@ -767,6 +771,7 @@ async function loadChats(keepFocus) {
 
 // ---------- вкладки, чати, асистент: логіка ----------
 function goTab(t) {
+  if (S.role === "member" && ["cal", "tasks", "ai"].includes(t)) t = "chats";
   S.cv = null; S.tab = t; buzz();
   if (t === "ai") S.scrollDown = true;
   render();
@@ -1166,7 +1171,7 @@ function pushBlock() {
   if (initData) body = `<p class="note">Сповіщення на iPhone вмикаються в застосунку з головного екрана (не в Telegram).</p>`;
   else if (!pushOk()) body = /Android/.test(navigator.userAgent) ? `<p class="note">Щоб отримувати сповіщення, відкрийте сайт у Chrome: меню (⋮) → «Встановити застосунок» або «Додати на головний екран».</p>` : `<p class="note">Щоб отримувати сповіщення, додайте застосунок на головний екран: Safari → «Поділитися» → «На екран "Додому"», потім відкрийте його з іконки (потрібен iOS 16.4 або новіший).</p>`;
   else if (S.push && S.push.sub) body = `<div class="stat"><span>Сповіщення</span><span>увімкнено</span></div><div class="acts"><button class="btn" data-push="test">Надіслати тест</button><button class="btn ghost" data-push="off">Вимкнути</button></div>`;
-  else body = `<div class="acts"><button class="btn" data-push="on">Увімкнути сповіщення</button></div><p class="note">Видалене, змінене, настрій, флірт, нові плани й нагадування приходитимуть на iPhone.</p>`;
+  else body = `<div class="acts"><button class="btn" data-push="on">Увімкнути сповіщення</button></div><p class="note">${S.role === "member" ? "Видалене й змінене приходитиме на iPhone." : "Видалене, змінене, настрій, флірт, нові плани й нагадування приходитимуть на iPhone."}</p>`;
   const out = installEv ? `<div class="acts"><button class="btn" data-push="install">Встановити застосунок</button></div>` : "";
   return `<section class="block pushbox" aria-label="Сповіщення">${body}${out}<p class="note">Версія застосунку: ${APP_VER}</p></section>`;
 }
@@ -1199,6 +1204,7 @@ async function pushAction(a) {
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-push]"); if (b) pushAction(b.dataset.push); });
 function goFromHash() {
   const m = /^#go=(cal|chats|tasks|ai|bot)(?::(-?\d+))?(?::(ai|del))?$/.exec(location.hash); if (!m) return;
+  if (S.role === "member" && ["cal", "tasks", "ai"].includes(m[1])) { S.tab = "chats"; render(); return; }
   history.replaceState(null, "", location.pathname + location.search);
   if (m[1] === "chats" && m[2]) { S.tab = "chats"; openChat(+m[2], m[3]); } else goTab(m[1]);
 }
@@ -1234,7 +1240,7 @@ async function start() {
   }
   try {
     const j = await api("init");
-    Object.assign(S, { tz: j.tz || S.tz, ai: j.ai, editor: !!j.editor, hub: j.hub || [], events: j.events || [], settings: j.settings || null });
+    Object.assign(S, { tz: j.tz || S.tz, ai: j.ai, editor: !!j.editor, hub: j.hub || [], events: j.events || [], settings: j.settings || null, role: j.role || "admin" });
     S.sel = todayKey();
     render();
     if (!initData && !DEMO) { pushState(); goFromHash(); migrateToken(); }
