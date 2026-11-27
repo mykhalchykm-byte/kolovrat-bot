@@ -606,6 +606,21 @@ span.hchk { border-style: dashed; opacity: .7; }
 .htile.done .hs, .htile.done .hpen { color: color-mix(in srgb, var(--accent-ink) 75%, transparent); }
 .htile.done .hck { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--accent); }
 .hchk[aria-pressed="true"], .chip[aria-pressed="true"] { color: var(--accent-ink); }
+
+/* Меню дій (як action sheet в iOS) і значок закріплення */
+.sheet-wrap.as { align-items: flex-end; padding: 0 10px calc(10px + env(safe-area-inset-bottom)); }
+.asheet { width: 100%; max-width: 560px; display: grid; gap: 8px; animation: up .22s ease-out; }
+.agrp { background: var(--glass); -webkit-backdrop-filter: saturate(200%) blur(30px); backdrop-filter: saturate(200%) blur(30px); border-radius: 18px; overflow: hidden; }
+:root:not([data-theme]) .agrp, :root[data-theme="light"] .agrp { background: rgba(250,250,252,.92); }
+.agrp button, .atitle { display: block; width: 100%; padding: 16px; text-align: center; font-size: 20px; }
+.agrp button + button { border-top: .5px solid var(--line); }
+.atitle { font-size: 13px; color: var(--muted); padding: 12px 16px; border-bottom: .5px solid var(--line); }
+.agrp button { color: var(--ink); } .agrp button.dg { color: var(--danger); } .agrp button.cancel { font-weight: 600; }
+.chead .hpen { width: 36px; height: 36px; flex: none; }
+.chead .hpen svg { width: 24px; height: 24px; }
+.pinned { color: var(--muted); display: inline-flex; margin-right: 4px; }
+.pinned svg { width: 13px; height: 13px; }
+.cr { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 </style>
 </head>
 <body>
@@ -707,6 +722,8 @@ const ICON = {
   ai: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5 10.6 7 15 8.5 10.6 10 9 14.5 7.4 10 3 8.5 7.4 7z"/><path d="M14.5 2.5v2M13.5 3.5h2"/></svg>',
   back: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3 5 9l6 6"/></svg>',
   send: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5v-11M4.5 8 9 3.5 13.5 8"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.6"/></svg>',
+  pin: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.8 1.6 14.4 6.2l-1.2.5-2.1 2.1.2 2.7-1 1-2.6-2.6-3.7 3.7-.9-.9 3.7-3.7L2.2 6.4l1-1 2.7.2 2.1-2.1z"/></svg>',
   copy: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="9" height="9" rx="2.5"/><path d="M12 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h1"/></svg>',
 };
 
@@ -719,7 +736,7 @@ function render() {
   else if (S.tab === "tasks") v = viewTasks();
   else if (S.tab === "ai") v = viewAI();
   else v = viewBot();
-  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "");
+  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "") + (S.msheet ? menuSheet() : "");
   document.body.classList.remove("kb");
   bind();
   syncBack();
@@ -846,11 +863,12 @@ function chatRows() {
   const q = S.cq.trim().toLowerCase().replace(/^@/, "");
   const f = list.filter((c) => !q || String(c.name || "").toLowerCase().includes(q));
   if (!f.length) return out + `<div class="empty"><b>${q ? "Нікого не знайдено" : "Поки немає чатів"}</b>${q ? "Перевірте написання імені." : "Бот бачить лише тих, хто написав вам після підключення."}</div>`;
+  f.sort((x, y) => Number(!!y.pinned) - Number(!!x.pinned));
   return out + f.map((c) => `<button class="crow" data-chat="${c.chat_id}">
     <div class="av">${initial(c.name)}</div>
     <div class="cm"><div class="cn">${esc(c.name)}</div>
     <div class="cl">${c.last_kind ? `<span class="k ${c.last_kind}">${KIND[c.last_kind] || ""}</span> ${esc(prevText(c))}` : "Видалених поки немає"}</div></div>
-    <div class="cr">${c.last_at ? `<span class="ct num">${shortWhen(c.last_at)}</span>` : ""}${c.count ? `<span class="badge num">${c.count}</span>` : ""}</div></button>`).join("");
+    <div class="cr">${c.pinned ? `<span class="pinned" aria-label="Закріплено">${ICON.pin}</span>` : ""}${c.last_at ? `<span class="ct num">${shortWhen(c.last_at)}</span>` : ""}${c.count ? `<span class="badge num">${c.count}</span>` : ""}</div></button>`).join("");
 }
 
 function viewChats() {
@@ -913,7 +931,7 @@ function viewChat() {
     }).join("");
   }
   return `<div class="cstick"><header class="chead"><button class="back" data-back aria-label="До списку чатів">${ICON.back}</button>
-    <div class="cm"><div class="cn">${esc(c.name)}</div></div>${limited ? "" : `<button class="hpen" data-rename aria-label="Змінити підпис">${ICON.pen}</button>`}</header>
+    <div class="cm"><div class="cn">${esc(c.name)}</div></div>${limited ? "" : `<button class="hpen" data-cmenu aria-label="Дії з людиною">${ICON.more}</button>`}</header>
     ${limited ? "" : `<div class="tgl"><span>Бот стежить:</span>
       <button class="chip" data-t="flirt" data-id="${S.cv}" aria-pressed="${!!c.flirt}">Флірт</button>
       <button class="chip" data-t="mood" data-id="${S.cv}" aria-pressed="${!!c.mood}">Настрій</button></div>
@@ -1190,6 +1208,8 @@ function demoApi(action, body) {
     return Promise.resolve({ feed_ready: true, chats: rows });
   }
   if (action === "feed") return Promise.resolve({ has_more: false, items: D.feed[body.chat_id] || [] });
+  if (action === "chat_pin") { const c = D.chats.find((x) => x.chat_id === body.chat_id); if (c) c.pinned = !!body.pinned; return Promise.resolve({ ok: true, pinned: !!body.pinned }); }
+  if (action === "chat_delete") { D.chats = D.chats.filter((x) => x.chat_id !== body.chat_id); return Promise.resolve({ ok: true }); }
   if (action === "chat_rename") { const c = D.chats.find((x) => x.chat_id === body.chat_id); if (c) { c.alias = body.alias || null; c.name = c.alias || c.orig; } return Promise.resolve({ ok: true, alias: body.alias || null }); }
   if (action === "assistant_history") return Promise.resolve({ messages: D.ai });
   if (action === "assistant_send") return new Promise((r) => setTimeout(() => { const reply = "Це демо-відповідь. У справжньому застосунку тут відповідає ваш асистент."; D.ai.push({ role: "user", content: body.text }, { role: "assistant", content: reply }); r({ ok: true, reply, events: D.events }); }, 700));
@@ -1385,6 +1405,38 @@ document.addEventListener("submit", async (ev) => {
   } catch (e) { toast(e.code === "db" ? "Створіть таблиці: виконайте habits.sql у Supabase" : errText(e)); }
 });
 
+// ---------- меню дій з людиною (як в iOS) ----------
+function menuSheet() {
+  const c = (S.cchats || []).find((x) => x.chat_id === S.cv) || {};
+  return `<div class="sheet-wrap as" data-mclose><div class="asheet" role="dialog" aria-label="Дії з людиною">
+    <div class="agrp"><div class="atitle">${esc(c.name || "Людина")}</div>
+      <button data-pin>${c.pinned ? "Відкріпити" : "Закріпити вгорі списку"}</button>
+      <button data-rename>Змінити підпис</button>
+      <button class="dg" data-cdel>Видалити людину</button></div>
+    <div class="agrp"><button class="cancel" data-mclose-btn>Скасувати</button></div></div></div>`;
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target;
+  if (t.closest("[data-cmenu]")) { S.msheet = true; render(); return; }
+  if (t.closest("[data-mclose-btn]") || (t.classList && t.classList.contains("sheet-wrap") && t.hasAttribute("data-mclose"))) { S.msheet = false; render(); return; }
+  const id = S.cv, c = (S.cchats || []).find((x) => x.chat_id === id);
+  if (t.closest("[data-pin]") && c) {
+    const next = !c.pinned; S.msheet = false;
+    try { await api("chat_pin", { chat_id: id, pinned: next }); for (const l of [S.cchats, S.chats]) for (const x of l || []) if (x.chat_id === id) x.pinned = next; buzz("medium"); render(); toast(next ? "Закріплено вгорі" : "Відкріплено"); }
+    catch (e) { render(); toast(e.code === "db" ? "Створіть таблицю chat_prefs у Supabase (chat_prefs.sql)" : errText(e)); }
+    return;
+  }
+  if (t.closest("[data-cdel]") && c) {
+    S.msheet = false; render();
+    if (!confirm(`Видалити «${c.name}» зі списку разом з усіма її записами (видалене, змінене, флірт, настрій)? Це не можна скасувати.`)) return;
+    try {
+      await api("chat_delete", { chat_id: id });
+      for (const k of ["cchats", "chats"]) if (S[k]) S[k] = S[k].filter((x) => x.chat_id !== id);
+      S.cv = null; S.citems = null; buzz("medium"); render(); window.scrollTo(0, 0); toast("Людину видалено");
+    } catch (e) { toast(e.code === "db" ? "Створіть таблицю chat_prefs у Supabase (chat_prefs.sql)" : errText(e)); }
+  }
+});
+
 // ---------- свій підпис людини ----------
 function renameSheet() {
   const c = (S.cchats || []).find((x) => x.chat_id === S.cv) || {};
@@ -1395,7 +1447,7 @@ function renameSheet() {
 }
 document.addEventListener("click", (ev) => {
   const t = ev.target;
-  if (t.closest("[data-rename]")) { S.rsheet = true; render(); const i = $('#rf input[name="alias"]'); if (i) { i.focus(); i.select(); } return; }
+  if (t.closest("[data-rename]")) { S.msheet = false; S.rsheet = true; render(); const i = $('#rf input[name="alias"]'); if (i) { i.focus(); i.select(); } return; }
   if (t.closest("[data-rclose-btn]") || (t.classList && t.classList.contains("sheet-wrap") && t.hasAttribute("data-rclose"))) { S.rsheet = false; render(); }
 });
 document.addEventListener("submit", async (ev) => {
