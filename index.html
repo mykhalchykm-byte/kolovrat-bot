@@ -214,7 +214,7 @@ textarea.inp { height: 72px; padding: 10px 12px; resize: none; }
 .ct { color: var(--muted); font-size: 12px; }
 .badge { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
 .k { font-weight: 600; }
-.k.deleted { color: var(--danger); } .k.edited { color: var(--amber); } .k.mood, .k.flirt { color: var(--accent); }
+.k.deleted { color: var(--danger); } .k.edited { color: var(--amber); }
 .notice { background: var(--amber-soft); color: var(--ink); border-radius: var(--r-md); padding: 12px 14px; margin: 8px 0; font-size: 13px; }
 .notice code { background: var(--surface); padding: 1px 5px; border-radius: 5px; }
 
@@ -235,7 +235,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .fh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
 .fh b { font-weight: 700; }
 .fh time { color: var(--muted); }
-.fc.deleted .fh b { color: var(--danger); } .fc.edited .fh b { color: var(--amber); } .fc.mood .fh b, .fc.flirt .fh b { color: var(--accent); }
+.fc.deleted .fh b { color: var(--danger); } .fc.edited .fh b { color: var(--amber); }
 .qt { color: var(--muted); font-size: 13px; border-left: 3px solid var(--line); padding-left: 10px; margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .opt { display: flex; align-items: flex-start; gap: 8px; padding: 10px 6px 10px 12px; background: var(--bg); border-radius: var(--r-md); margin-top: 8px; }
@@ -632,9 +632,9 @@ const API_URL = "https://hwfjgaxtifypxseyyhee.supabase.co/functions/v1/telegram-
 
 const tg = window.Telegram && window.Telegram.WebApp;
 const initData = (tg && tg.initData) || "";
-const DEMO = !initData && location.hash === "#demo"; // перегляд без Telegram: сторінка/#demo
+const DEMO = !initData && /^#demo/.test(location.hash); // перегляд без Telegram: сторінка/#demo
 // Поза Telegram (застосунок на iPhone) вхід за особистим кодом APP_KEY: він лежить лише в цьому пристрої
-const APP_VER = "v14 · доступ для інших людей (обмежена роль)";
+const APP_VER = "v15";
 const KEY_LS = "kb_app_key";
 const getKey = () => { try { return localStorage.getItem(KEY_LS) || ""; } catch (_) { return ""; } };
 const getTok = () => { try { return localStorage.getItem("kb_dev_token") || ""; } catch (_) { return ""; } };
@@ -654,7 +654,7 @@ const setKey = (v) => { try { v ? localStorage.setItem(KEY_LS, v) : localStorage
 if (!initData) document.documentElement.classList.add("web");
 
 const S = {
-  tz: "Europe/Kyiv", tab: "cal", events: [], chats: null, q: "", ai: null, editor: false, hub: [], role: "admin",
+  tz: "Europe/Kyiv", tab: "cal", events: [], chats: null, q: "", ai: null, role: "admin",
   sel: null, openId: null, sheet: false, loadingChats: false,
   cchats: null, cq: "", cv: null, citems: null, hasMore: false, itemsErr: null, feedErr: null,
   msgs: null, draft: "", busy: false, scrollDown: false,
@@ -728,7 +728,6 @@ const ICON = {
 };
 
 function render() {
-  if (S.role === "member" && ["cal", "tasks", "ai"].includes(S.tab)) S.tab = "chats";
   const app = $("#app");
   let v;
   if (S.tab === "cal") v = viewCal();
@@ -744,7 +743,7 @@ function render() {
 }
 
 function tabbar() {
-  const full = S.role !== "member";
+  const full = true;
   return `<nav class="tabbar"><div class="tabs" role="tablist">
     ${full ? `<button class="tab" role="tab" data-tab="cal" aria-selected="${S.tab === "cal"}">${ICON.cal}Календар</button>` : ""}
     <button class="tab" role="tab" data-tab="chats" aria-selected="${S.tab === "chats"}">${ICON.chats}Чати</button>
@@ -809,12 +808,12 @@ function viewCal() {
 }
 
 function viewBot() {
-  if (S.devices === undefined) loadDevices();
+  if (S.role !== "member" && S.devices === undefined) loadDevices();
   return `<header class="dayhead"><div class="daymeta"><div class="wd" style="font-size:28px;font-weight:800;letter-spacing:-.02em">Бот</div>
     <div class="mo">Налаштування застосунку</div></div></header>
-    ${S.role === "member" ? "" : settingsBlock()}
+    ${settingsBlock()}
     ${pushBlock()}
-    ${devicesBlock()}`;
+    ${S.role === "member" ? logoutBlock() : devicesBlock()}`;
 }
 async function loadDevices() {
   S.devices = S.devices || null; // null = завантаження
@@ -822,6 +821,15 @@ async function loadDevices() {
   catch (e) { S.devices = []; S.devErr = e; }
   if (S.tab === "bot") { const y = window.scrollY; render(); window.scrollTo(0, y); }
 }
+function logoutBlock() {
+  if (initData) return "";
+  return `<section class="block setbox" aria-label="Обліковий запис"><h2>Обліковий запис</h2><div class="acts"><button class="btn ghost danger" data-memlogout>Вийти</button></div><p class="note">Після виходу на цьому пристрої потрібно знову ввести код із команди /app або /appcode у боті.</p></section>`;
+}
+document.addEventListener("click", (ev) => {
+  if (!ev.target.closest("[data-memlogout]")) return;
+  if (!confirm("Вийти на цьому пристрої?")) return;
+  (async () => { try { await api("logout"); } catch (_) {} setTok(""); setKey(""); S.devices = undefined; S.push = { sub: null }; showLogin(); })();
+});
 function devicesBlock() {
   const fmt = (x) => new Date(x).toLocaleString("uk-UA", { timeZone: S.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   let rows;
@@ -846,7 +854,7 @@ document.addEventListener("click", (ev) => {
 
 
 // ---------- Чати: стрічка по кожній людині ----------
-const KIND = { deleted: "Видалене", edited: "Змінене", mood: "Настрій", flirt: "Флірт" };
+const KIND = { deleted: "Видалене", edited: "Змінене" };
 const MEDIA = { photo: "Фото", video: "Відео", voice: "Голосове", audio: "Аудіо", video_note: "Відеокружок", document: "Файл", sticker: "Стікер", animation: "GIF" };
 const initial = (n) => esc((n || "?").trim().charAt(0).toUpperCase());
 const shortWhen = (iso) => dayKey(iso) === todayKey()
@@ -873,7 +881,7 @@ function chatRows() {
 
 function viewChats() {
   return `<header class="dayhead"><div class="daymeta"><div class="wd" style="font-size:28px;font-weight:800;letter-spacing:-.02em">Чати</div>
-    <div class="mo">${S.role === "member" ? "Видалене й змінене по кожній людині" : "Видалене, змінене, настрій і флірт по кожній людині"}</div></div></header>
+    <div class="mo">Видалене й змінене по кожній людині</div></div></header>
     <input class="search" id="cq" type="search" placeholder="Знайти людину" value="${esc(S.cq)}" aria-label="Знайти людину" autocomplete="off">
     <section class="block" aria-label="Люди"><div id="clist">${chatRows()}</div></section>`;
 }
@@ -896,12 +904,7 @@ function card(it) {
     inner = `<div class="was"><em>Було</em><s>${esc(it.quote || "—")}</s></div><div class="now2"><em>Стало</em>${esc(it.body || "—")}</div>`;
   } else {
     if (it.quote) inner += `<div class="qt">${esc(it.quote)}</div>`;
-    if (it.kind === "flirt") {
-      const opts = String(it.body || "").split("\n").map((l) => l.trim()).filter((l) => /^\d\)/.test(l)).map((l) => l.replace(/^\d\)\s*/, ""));
-      inner += opts.length
-        ? opts.map((t) => `<div class="opt"><span>${esc(t)}</span><button class="cpy" data-copy="${esc(t)}" aria-label="Копіювати відповідь">${ICON.copy}</button></div>`).join("")
-        : `<div class="bd">${esc(it.body)}</div>`;
-    } else if (it.kind === "deleted") {
+    if (it.kind === "deleted") {
       inner += mediaHtml(it) + (it.body ? `<div class="bd">${esc(it.body)}</div>` : "");
     } else {
       inner += `<div class="bd">${esc(it.body)}</div>`;
@@ -912,15 +915,11 @@ function card(it) {
 }
 
 function viewChat() {
-  const c = (S.cchats || []).find((x) => x.chat_id === S.cv) || { name: "Чат", flirt: false, mood: false };
-  const limited = S.role === "member";
-  if (limited) S.csub = "del";
+  const c = (S.cchats || []).find((x) => x.chat_id === S.cv) || { name: "Чат" };
   let body = "";
   if (S.citems === null) body = `<div class="empty">Завантаження…</div>`;
   else if (S.itemsErr) body = `<div class="notice">${S.itemsErr.code === "db" ? "Не вдалося прочитати стрічку. Перевірте, що в Supabase створено таблицю <code>feed</code>." : esc(errText(S.itemsErr))}</div>`;
-  else if (!S.citems.length) body = S.csub === "ai"
-    ? `<div class="empty"><b>Поки нічого</b>Тут з'являться аналіз настрою і підказки для флірту. Увімкніть їх для цієї людини кнопками вгорі.</div>`
-    : `<div class="empty"><b>Поки нічого</b>Тут з'являться видалені й змінені повідомлення цієї людини.</div>`;
+  else if (!S.citems.length) body = `<div class="empty"><b>Поки нічого</b>Тут з'являться видалені й змінені повідомлення цієї людини.</div>`;
   else {
     let last = "";
     body = (S.hasMore ? `<button class="btn ghost moreb" data-more>Показати раніше</button>` : "") + S.citems.map((it) => {
@@ -931,13 +930,8 @@ function viewChat() {
     }).join("");
   }
   return `<div class="cstick"><header class="chead"><button class="back" data-back aria-label="До списку чатів">${ICON.back}</button>
-    <div class="cm"><div class="cn">${esc(c.name)}</div></div>${limited ? "" : `<button class="hpen" data-cmenu aria-label="Дії з людиною">${ICON.more}</button>`}</header>
-    ${limited ? "" : `<div class="tgl"><span>Бот стежить:</span>
-      <button class="chip" data-t="flirt" data-id="${S.cv}" aria-pressed="${!!c.flirt}">Флірт</button>
-      <button class="chip" data-t="mood" data-id="${S.cv}" aria-pressed="${!!c.mood}">Настрій</button></div>
-    <div class="seg" role="tablist" aria-label="Розділ чату">
-      <button role="tab" data-sub="del" aria-selected="${S.csub !== "ai"}">Видалене${S.cunread && S.cunread.del ? `<span class="bd">${S.cunread.del}</span>` : ""}</button>
-      <button role="tab" data-sub="ai" aria-selected="${S.csub === "ai"}">Флірт і настрій${S.cunread && S.cunread.ai ? `<span class="bd">${S.cunread.ai}</span>` : ""}</button></div>`}</div>
+    <div class="cm"><div class="cn">${esc(c.name)}</div></div><button class="hpen" data-cmenu aria-label="Дії з людиною">${ICON.more}</button></header>
+</div>
     <div id="feed">${body}</div>`;
 }
 
@@ -992,7 +986,6 @@ function bind() {
   document.querySelectorAll("[data-no]").forEach((b) => b.onclick = () => mutate("event_status", { id: +b.dataset.no, status: "dismissed" }, "Пропущено"));
   document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { S.edit = +b.dataset.edit; S.sheet = true; render(); });
   const add = $("[data-add]"); if (add) add.onclick = () => { S.edit = null; S.sheet = true; render(); const t = $('input[name="title"]'); t && t.focus(); };
-  document.querySelectorAll(".chat .chip, .tgl .chip").forEach((b) => b.onclick = () => toggleChat(b));
   bindRows();
   const cq = $("#cq"); if (cq) cq.oninput = () => { S.cq = cq.value; refreshList(); };
   const back = $("[data-back]"); if (back) back.onclick = closeChat;
@@ -1028,17 +1021,6 @@ async function mutate(action, body, okText) {
   catch (e) { toast(errText(e)); }
 }
 
-async function toggleChat(btn) {
-  const kind = btn.dataset.t, id = +btn.dataset.id;
-  const lists = [S.chats, S.cchats].filter(Boolean);
-  const cur = lists.map((l) => l.find((x) => x.chat_id === id)).find(Boolean); if (!cur) return;
-  const next = !cur[kind];
-  const set = (v) => { lists.forEach((l) => { const x = l.find((y) => y.chat_id === id); if (x) x[kind] = v; }); btn.setAttribute("aria-pressed", String(v)); };
-  set(next); buzz();
-  try { await api("toggle", { kind, chat_id: id, enabled: next }); }
-  catch (e) { set(!next); toast(errText(e)); }
-}
-
 async function loadChats(keepFocus) {
   try {
     const j = await api("chats", { q: S.q });
@@ -1055,7 +1037,6 @@ async function loadChats(keepFocus) {
 
 // ---------- вкладки, чати, асистент: логіка ----------
 function goTab(t) {
-  if (S.role === "member" && ["cal", "tasks", "ai"].includes(t)) t = "chats";
   S.cv = null; S.tab = t; buzz();
   if (t === "ai") S.scrollDown = true;
   render();
@@ -1086,31 +1067,19 @@ async function loadFeedChats() {
   if (S.tab === "chats" && S.cv == null) refreshList();
 }
 
-async function openChat(id, sub) {
+async function openChat(id) {
   { const cc = (S.cchats || []).find((x) => x.chat_id === id); if (cc) cc.count = 0; }
-  S.csub = sub === "ai" ? "ai" : "del"; S.cunread = { del: 0, ai: 0 };
   listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; buzz(); render(); window.scrollTo(0, 0);
   try {
-    const j = await api("feed", { chat_id: id, group: S.csub, open: true });
+    const j = await api("feed", { chat_id: id, open: true });
     S.citems = j.items || []; S.hasMore = !!j.has_more;
-    if (j.counts) { S.cunread = { del: j.counts.del || 0, ai: j.counts.ai || 0 }; S.cunread[S.csub] = 0; }
   } catch (e) { S.citems = []; S.itemsErr = e; }
   if (S.cv === id) { S.scrollDown = true; render(); }
 }
-async function switchSub(sub) {
-  if (S.cv == null || S.csub === sub) return;
-  const id = S.cv; S.csub = sub; if (S.cunread) S.cunread[sub] = 0;
-  S.citems = null; S.hasMore = false; S.itemsErr = null; buzz(); render(); window.scrollTo(0, 0);
-  try { const j = await api("feed", { chat_id: id, group: sub }); S.citems = j.items || []; S.hasMore = !!j.has_more; }
-  catch (e) { S.citems = []; S.itemsErr = e; }
-  if (S.cv === id && S.csub === sub) { S.scrollDown = true; render(); }
-}
-document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-sub]"); if (b) switchSub(b.dataset.sub); });
-
 async function moreFeed() {
   const first = S.citems && S.citems[0]; if (!first) return;
   try {
-    const j = await api("feed", { chat_id: S.cv, before_id: first.id, group: S.csub });
+    const j = await api("feed", { chat_id: S.cv, before_id: first.id });
     S.citems = [...(j.items || []), ...S.citems]; S.hasMore = !!j.has_more; render();
   } catch (e) { toast(errText(e)); }
 }
@@ -1187,7 +1156,7 @@ function demoApi(action, body) {
   const mk = (id, title, dh, dur, status, extra = {}) => ({ id, title, start_at: new Date(now + dh * 3600e3).toISOString(), end_at: new Date(now + (dh * 60 + dur) * 60e3).toISOString(), notes: null, source_name: null, remind_min: 30, status, ...extra });
   window.__demo ||= {
     events: [mk(1, "Сніданок із Катею", -3, 60, "confirmed", { source_name: "Катя" }), mk(2, "Дзвінок щодо проєкту", 2, 45, "confirmed", { notes: "Підготувати кошторис" }), mk(3, "Кіно", 5, 120, "confirmed", { source_name: "Катя", remind_min: 60 }), mk(4, "Прогулянка в парку", 27, 90, "pending", { source_name: "Оля" })],
-    chats: [{ chat_id: 5, name: "Катя", orig: "Катя", alias: null, flirt: true, mood: true }, { chat_id: 6, name: "Оля", orig: "Оля", alias: null, flirt: false, mood: true }, { chat_id: 7, name: "Дмитро", orig: "Дмитро", alias: null, flirt: false, mood: false }],
+    chats: [{ chat_id: 5, name: "Катя", orig: "Катя", alias: null }, { chat_id: 6, name: "Оля", orig: "Оля", alias: null }, { chat_id: 7, name: "Дмитро", orig: "Дмитро", alias: null }],
   };
   const D = window.__demo;
   const ago = (min, extra) => ({ at: new Date(now - min * 60e3).toISOString(), ...extra });
@@ -1195,13 +1164,11 @@ function demoApi(action, body) {
     5: [
       ago(1500, { id: 1, kind: "deleted", body: "Забудь, що я писала раніше", media_kind: null }),
       ago(1490, { id: 2, kind: "edited", quote: "Побачимось у п'ятницю?", body: "Побачимось у суботу?" }),
-      ago(40, { id: 3, kind: "mood", quote: "[17.11 10:05] привіт, як ти?\n[17.11 10:05] ходімо на каву?", body: "😊 Настрій: привітний і трохи грайливий.\n💓 Інтерес: 8/10, сама пропонує зустріч.\n💬 Флірт: помітний, з емодзі й ініціативою." }),
-      ago(39, { id: 4, kind: "flirt", quote: "[17.11 10:05] привіт, як ти?\n[17.11 10:05] ходімо на каву?", body: "1) привіт) добре, а ти як? на каву з радістю\n2) привіт, ти якраз вчасно, саме думав про каву і про тебе\n3) з тобою навіть кава смачніша, коли йдемо?" }),
     ],
-    6: [ago(300, { id: 5, kind: "mood", quote: "[17.11 06:00] ок", body: "😊 Настрій: нейтральний, стриманий.\n💓 Інтерес: 4/10, відповіді короткі." })],
+    6: [ago(300, { id: 5, kind: "deleted", body: "ок, давай завтра", media_kind: null })],
   };
   window.__demo.ai ||= [{ role: "user", content: "Що в мене сьогодні?" }, { role: "assistant", content: "Сьогодні три події: дзвінок щодо проєкту о 12:50, кіно з Катею о 15:50 і вільний вечір. Можу запропонувати час для прогулянки." }];
-  if (action === "init") return Promise.resolve({ tz: "Europe/Kyiv", ai: "Groq", editor: "Claude", hub: ["flirt"], events: D.events, settings: { day_notice: true, morning_hour: 8, evening_hour: 20, morning_limit: 12, remind_min: 30 } });
+  if (action === "init") return Promise.resolve({ tz: "Europe/Kyiv", ai: "Groq", role: location.hash === "#demo-member" ? "member" : "admin", events: D.events, settings: { day_notice: true, morning_hour: 8, evening_hour: 20, morning_limit: 12, remind_min: 30 } });
   if (action === "feed_chats") {
     const rows = D.chats.map((c) => { const f = D.feed[c.chat_id]; const l = f && [...f].reverse().find((x) => x.kind === "deleted" || x.kind === "edited"); return { ...c, last_kind: l ? l.kind : null, last_body: l ? l.body : "", last_at: l ? l.at : null, count: f ? f.length : 0 }; });
     rows.sort((a, b) => (b.last_at || "").localeCompare(a.last_at || ""));
@@ -1217,6 +1184,7 @@ function demoApi(action, body) {
   if (action === "event_edit") { const e = D.events.find((x) => x.id === body.id); if (e) { const ms = new Date(body.start).getTime(); e.title = body.title; e.start_at = new Date(ms).toISOString(); e.end_at = new Date(ms + body.duration_min * 60000).toISOString(); e.notes = body.notes || null; e.remind_min = body.remind_min; } return Promise.resolve({ events: D.events }); }
   if (action.startsWith("habit")) return Promise.resolve({ habits: [], checks: [], today: todayKey() });
   if (action === "devices") return Promise.resolve({ devices: [{ id: 1, label: "iPhone · застосунок", last_seen: new Date().toISOString(), current: true }, { id: 2, label: "Mac · Safari", last_seen: new Date(Date.now() - 86400000).toISOString(), current: false }] });
+  if (action === "logout") return Promise.resolve({ ok: true });
   if (action === "device_delete") return Promise.resolve({ devices: [{ id: 1, label: "iPhone · застосунок", last_seen: new Date().toISOString(), current: true }] });
   if (action === "bot_report") return Promise.resolve({ reply: "📊 Аналіз бота\n\n• Це демо-звіт. У справжньому застосунку тут стан бота й поради." });
   if (action === "chats") return Promise.resolve({ chats: D.chats.filter((c) => c.name.toLowerCase().includes((body.q || "").toLowerCase())) });
@@ -1428,7 +1396,7 @@ document.addEventListener("click", async (ev) => {
   }
   if (t.closest("[data-cdel]") && c) {
     S.msheet = false; render();
-    if (!confirm(`Видалити «${c.name}» зі списку разом з усіма її записами (видалене, змінене, флірт, настрій)? Це не можна скасувати.`)) return;
+    if (!confirm(`Видалити «${c.name}» зі списку разом з усіма її записами (видалене, змінене)? Це не можна скасувати.`)) return;
     try {
       await api("chat_delete", { chat_id: id });
       for (const k of ["cchats", "chats"]) if (S[k]) S[k] = S[k].filter((x) => x.chat_id !== id);
@@ -1517,7 +1485,7 @@ function pushBlock() {
   if (initData) body = `<p class="note">Сповіщення на iPhone вмикаються в застосунку з головного екрана (не в Telegram).</p>`;
   else if (!pushOk()) body = /Android/.test(navigator.userAgent) ? `<p class="note">Щоб отримувати сповіщення, відкрийте сайт у Chrome: меню (⋮) → «Встановити застосунок» або «Додати на головний екран».</p>` : `<p class="note">Щоб отримувати сповіщення, додайте застосунок на головний екран: Safari → «Поділитися» → «На екран "Додому"», потім відкрийте його з іконки (потрібен iOS 16.4 або новіший).</p>`;
   else if (S.push && S.push.sub) body = `<div class="stat"><span>Сповіщення</span><span>увімкнено</span></div><div class="acts"><button class="btn" data-push="test">Надіслати тест</button><button class="btn ghost" data-push="off">Вимкнути</button></div>`;
-  else body = `<div class="acts"><button class="btn" data-push="on">Увімкнути сповіщення</button></div><p class="note">${S.role === "member" ? "Видалене й змінене приходитиме на iPhone." : "Видалене, змінене, настрій, флірт, нові плани й нагадування приходитимуть на iPhone."}</p>`;
+  else body = `<div class="acts"><button class="btn" data-push="on">Увімкнути сповіщення</button></div><p class="note">Видалене, змінене, нові плани й нагадування приходитимуть на iPhone.</p>`;
   const out = installEv ? `<div class="acts"><button class="btn" data-push="install">Встановити застосунок</button></div>` : "";
   return `<section class="block pushbox" aria-label="Сповіщення">${body}${out}<p class="note">Версія застосунку: ${APP_VER}</p></section>`;
 }
@@ -1549,10 +1517,9 @@ async function pushAction(a) {
 }
 document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-push]"); if (b) pushAction(b.dataset.push); });
 function goFromHash() {
-  const m = /^#go=(cal|chats|tasks|ai|bot)(?::(-?\d+))?(?::(ai|del))?$/.exec(location.hash); if (!m) return;
-  if (S.role === "member" && ["cal", "tasks", "ai"].includes(m[1])) { S.tab = "chats"; render(); return; }
+  const m = /^#go=(cal|chats|tasks|ai|bot)(?::(-?\d+))?(?::(?:ai|del))?$/.exec(location.hash); if (!m) return;
   history.replaceState(null, "", location.pathname + location.search);
-  if (m[1] === "chats" && m[2]) { S.tab = "chats"; openChat(+m[2], m[3]); } else goTab(m[1]);
+  if (m[1] === "chats" && m[2]) { S.tab = "chats"; openChat(+m[2]); } else goTab(m[1]);
 }
 
 // Живе оновлення: події й чати підтягуються, коли застосунок знову відкрито, коли прийшов push і раз на хвилину
@@ -1586,7 +1553,7 @@ async function start() {
   }
   try {
     const j = await api("init");
-    Object.assign(S, { tz: j.tz || S.tz, ai: j.ai, editor: !!j.editor, hub: j.hub || [], events: j.events || [], settings: j.settings || null, role: j.role || "admin" });
+    Object.assign(S, { tz: j.tz || S.tz, ai: j.ai, events: j.events || [], settings: j.settings || null, role: j.role || "admin" });
     S.sel = todayKey();
     render();
     if (!initData && !DEMO) { pushState(); goFromHash(); migrateToken(); }
