@@ -463,7 +463,7 @@ textarea.inp { padding: 11px 14px; }
 .search { height: 36px; border: 0; border-radius: 10px; background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.8'/%3E%3Cpath d='m10.6 10.6 3.4 3.4'/%3E%3C/svg%3E") 10px center no-repeat; padding: 0 12px 0 34px; margin: 0 0 14px; font-size: 17px; }
 .crow { padding: 10px 0; gap: 12px; }
 .av { width: 44px; height: 44px; font-size: 18px; font-weight: 600; background: linear-gradient(#a8adb7, #868b96); color: #fff; }
-.av.avs { background: linear-gradient(#5fb0ff, #3b82f6); } .av.avs svg { width: 22px; height: 22px; }
+.av.avb { background: linear-gradient(#b9bec8, #9aa0ab); } .av.avs { background: linear-gradient(#5fb0ff, #3b82f6); } .av.avs svg { width: 22px; height: 22px; }
 .cn { font-size: 16px; font-weight: 600; }
 .cl { font-size: 14px; }
 .badge { background: var(--accent); color: var(--accent-ink); min-width: 20px; height: 20px; border-radius: 10px; font-weight: 600; }
@@ -796,6 +796,7 @@ function errText(e) {
 
 // ---------- відмальовування ----------
 const ICON = {
+  archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>',
   saved: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3.5h10A1.5 1.5 0 0 1 18.5 5v15.2a.5.5 0 0 1-.8.4L12 16.4l-5.7 4.2a.5.5 0 0 1-.8-.4V5A1.5 1.5 0 0 1 7 3.5z"/></svg>',
   tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.3l2.5 2.5 4.5-5"/></svg>',
   pen: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 2.8 15.2 5.5 6 14.7 2.8 15.2 3.3 12z"/><path d="M10.8 4.5l2.7 2.7"/></svg>',
@@ -1037,7 +1038,12 @@ function chatRows() {
   if (S.ovErr) out += `<div class="notice">Список чатів неповний: старіші чати не показуються. У Supabase → SQL Editor виконайте файл <code>userbot_history.sql</code> (${esc(S.ovErr)}).</div>`;
   if (list === null) return out + `<div class="empty">Завантаження…</div>`;
   const q = S.cq.trim().toLowerCase().replace(/^@/, "");
-  const f = list.filter((c) => !q || String(c.name || "").toLowerCase().includes(q));
+  // пошук іде по всіх чатах; без пошуку: основний список або розділ «Архів»
+  const arch = list.filter((c) => c.archived);
+  let f = list.filter((c) => !q || String(c.name || "").toLowerCase().includes(q));
+  if (!q) f = f.filter((c) => (S.carch ? c.archived : !c.archived));
+  if (!q && S.carch) out += `<button class="crow" data-carch="0"><div class="av avs avb">${ICON.prev}</div><div class="cm"><div class="cn">Архів</div><div class="cl">Назад до всіх чатів</div></div></button>`;
+  else if (!q && arch.length) out += `<button class="crow" data-carch="1"><div class="av avs avb">${ICON.archive}</div><div class="cm"><div class="cn">Архів</div><div class="cl">Чатів: ${arch.length}</div></div></button>`;
   if (!f.length) return out + `<div class="empty"><b>${q ? "Нікого не знайдено" : "Поки немає чатів"}</b>${q ? "Перевірте написання імені." : "Юзербот збере листування після підключення й підтягне стару історію."}</div>`;
   f.sort((x, y) => Number(!!y.pinned) - Number(!!x.pinned));
   return out + f.map((c) => `<button class="crow" data-chat="${c.chat_id}">
@@ -1403,7 +1409,10 @@ function syncBack() {
 let listScroll = 0; // позиція списку чатів, щоб після виходу з чату повернутися на те саме місце
 function closeChat() { S.cv = null; render(); window.scrollTo(0, listScroll); loadFeedChats(); }
 
-function bindRows() { document.querySelectorAll("[data-chat]").forEach((b) => b.onclick = () => openChat(+b.dataset.chat)); }
+function bindRows() {
+  document.querySelectorAll("[data-chat]").forEach((b) => b.onclick = () => openChat(+b.dataset.chat));
+  document.querySelectorAll("[data-carch]").forEach((b) => b.onclick = () => { S.carch = b.dataset.carch === "1"; refreshList(); window.scrollTo(0, 0); });
+}
 function refreshList() { const el = $("#clist"); if (el) { el.innerHTML = chatRows(); bindRows(); } else render(); }
 
 async function loadFeedChats() {
