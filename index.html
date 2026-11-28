@@ -651,6 +651,29 @@ span.hchk { border-style: dashed; opacity: .7; }
 .sheet .block { margin-bottom: 12px; }
 .sheet .sbtns { display: grid; gap: 8px; margin: 6px 0 14px; }
 .sheet .sbtns .btn { height: 44px; font-size: 16px; }
+/* Голосові й кружки як у Telegram */
+.vm { display: flex; align-items: center; gap: 10px; width: 270px; max-width: 100%; padding: 2px 0 4px; }
+.vplay { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
+.vplay svg { width: 20px; height: 20px; }
+.vm .ipa, .vnote .ipa { display: none; }
+.vm.playing .ip, .vnote.playing .ip { display: none; }
+.vm.playing .ipa, .vnote.playing .ipa { display: block; }
+.vw { flex: 1; display: flex; align-items: center; gap: 2px; height: 28px; min-width: 90px; cursor: pointer; touch-action: none; }
+.vw i { flex: 1; max-width: 3px; border-radius: 2px; background: var(--muted); opacity: .45; transition: background .1s, opacity .1s; }
+.vw i.on { background: var(--accent); opacity: 1; }
+.vd { font-size: 12px; color: var(--muted); min-width: 30px; text-align: right; }
+.vspd { height: 22px; min-width: 32px; padding: 0 6px; border-radius: 11px; background: var(--fill); color: var(--muted); font-size: 11px; font-weight: 700; flex: none; }
+.vnote { position: relative; width: 220px; height: 220px; max-width: 100%; border-radius: 50%; overflow: hidden; background: #000; cursor: pointer; margin: 0 0 4px; }
+.vnote video { width: 100% !important; height: 100% !important; max-height: none !important; object-fit: cover; border-radius: 50% !important; margin: 0 !important; display: block; }
+.vring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+.vring circle { fill: none; stroke-width: 3; }
+.vring .tr { stroke: rgba(255,255,255,.22); }
+.vring .pg { stroke: #fff; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .25s linear; }
+.vpl { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: grid; place-items: center; transition: opacity .15s; }
+.vpl svg { width: 26px; height: 26px; }
+.vnote.playing .vpl { opacity: 0; }
+.vtime { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+.msg.del .vm, .msg.del .vnote { opacity: .7; }
 </style>
 </head>
 <body>
@@ -924,14 +947,60 @@ function viewChats() {
     <section class="block" aria-label="Люди"><div id="clist">${chatRows()}</div></section>`;
 }
 
+// ---------- Голосові й кружки як у Telegram ----------
+const PLAY_SVG = '<svg class="ip" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const PAUSE_SVG = '<svg class="ipa" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+function waveBars(url) { // Telegram не передає ботові справжню хвилю, тому малюємо стабільну псевдохвилю з адреси файлу
+  let h = 7; for (const c of String(url).split("?")[0].slice(-40)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  let out = ""; for (let i = 0; i < 34; i++) { h = (h * 1664525 + 1013904223) >>> 0; out += `<i style="height:${6 + ((h >>> 24) % 18)}px"></i>`; }
+  return out;
+}
+const fmtDur = (s) => { s = Math.max(0, Math.round(Number.isFinite(s) ? s : 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+function mediaUi(el) {
+  const box = el.closest(".vm, .vnote"); if (!box) return;
+  const d = Number.isFinite(el.duration) ? el.duration : 0, p = d ? el.currentTime / d : 0;
+  const shown = (!el.paused || el.currentTime > 0) ? el.currentTime : d;
+  if (box.classList.contains("vm")) {
+    const bars = box.querySelectorAll(".vw i"), n = Math.round(p * bars.length);
+    bars.forEach((b, i) => b.classList.toggle("on", i < n));
+    box.querySelector(".vd").textContent = fmtDur(shown);
+  } else {
+    const pg = box.querySelector(".pg"); if (pg) pg.style.strokeDashoffset = String(100 - p * 100);
+    box.querySelector(".vtime").textContent = fmtDur(!el.paused || el.currentTime > 0 ? Math.max(d - el.currentTime, 0) : d);
+  }
+}
+for (const ev of ["loadedmetadata", "timeupdate", "play", "pause", "ended"]) {
+  document.addEventListener(ev, (e) => {
+    const el = e.target; if (!el || (el.tagName !== "AUDIO" && el.tagName !== "VIDEO")) return;
+    const box = el.closest(".vm, .vnote");
+    if (ev === "play") document.querySelectorAll("audio, video").forEach((x) => { if (x !== el && !x.paused) x.pause(); });
+    if (box && ev === "play") box.classList.add("playing");
+    if (box && (ev === "pause" || ev === "ended")) box.classList.remove("playing");
+    if (box && ev === "ended") { el.currentTime = 0; }
+    if (box) mediaUi(el);
+  }, true);
+}
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const vn = t.closest("[data-vnote]");
+  if (vn) { const v = vn.querySelector("video"); if (v.paused) { v.muted = false; v.play().catch(() => {}); } else v.pause(); return; }
+  const pl = t.closest("[data-vplay]");
+  if (pl) { const a = pl.closest(".vm").querySelector("audio"); if (a.paused) a.play().catch(() => {}); else a.pause(); return; }
+  const sk = t.closest("[data-vseek]");
+  if (sk) { const a = sk.closest(".vm").querySelector("audio"), r = sk.getBoundingClientRect(); if (Number.isFinite(a.duration)) { a.currentTime = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * a.duration; mediaUi(a); } return; }
+  const sp = t.closest("[data-vspd]");
+  if (sp) { const a = sp.closest(".vm").querySelector("audio"), next = a.playbackRate >= 2 ? 1 : a.playbackRate >= 1.5 ? 2 : 1.5; a.playbackRate = next; sp.textContent = next + "×"; }
+});
 function mediaHtml(it) {
   if (!it.media_kind) return "";
   const label = MEDIA[it.media_kind] || "Файл";
   if (!it.url) return `<div class="mdn">${esc(label)}: файл недоступний</div>`;
   const u = esc(it.url);
-  if (it.media_kind === "photo" || it.media_kind === "sticker") return `<img src="${u}" alt="${esc(label)}" loading="lazy">`;
-  if (["video", "animation", "video_note"].includes(it.media_kind)) return `<video${it.media_kind === "video_note" ? ' class="vn"' : ""} src="${u}" controls playsinline preload="metadata"></video>`;
-  if (it.media_kind === "voice" || it.media_kind === "audio") return `<audio src="${u}" controls preload="none"></audio>`;
+  if (it.media_kind === "photo" || it.media_kind === "sticker") return `<img src="${u}" alt="${esc(label)}" loading="lazy" decoding="async">`;
+  if (it.media_kind === "video_note") return `<div class="vnote" data-vnote><video src="${u}#t=0.1" playsinline preload="metadata"></video><svg class="vring" viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="47"/><circle class="pg" cx="50" cy="50" r="47" pathLength="100"/></svg><span class="vpl">${PLAY_SVG}${PAUSE_SVG}</span><span class="vtime num">0:00</span></div>`;
+  if (it.media_kind === "voice") return `<div class="vm" data-vm><button type="button" class="vplay" data-vplay aria-label="Відтворити">${PLAY_SVG}${PAUSE_SVG}</button><div class="vw" data-vseek>${waveBars(it.url)}</div><span class="vd num">0:00</span><button type="button" class="vspd" data-vspd aria-label="Швидкість">1×</button><audio src="${u}" preload="metadata"></audio></div>`;
+  if (["video", "animation"].includes(it.media_kind)) return `<video src="${u}#t=0.1" controls playsinline preload="metadata"></video>`;
+  if (it.media_kind === "audio") return `<audio src="${u}" controls preload="none"></audio>`;
   return `<div class="mdn"><a href="${u}" target="_blank" rel="noopener">${esc(label)}: відкрити</a></div>`;
 }
 
