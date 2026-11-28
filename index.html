@@ -674,6 +674,11 @@ span.hchk { border-style: dashed; opacity: .7; }
 .vnote.playing .vpl { opacity: 0; }
 .vtime { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
 .msg.del .vm, .msg.del .vnote { opacity: .7; }
+/* Стікери */
+.stk { width: 160px !important; height: 160px !important; max-width: 100%; max-height: none !important; object-fit: contain; background: none; border-radius: 0 !important; display: block; margin: 0 0 2px !important; }
+.stk.lot svg { width: 100%; height: 100%; display: block; }
+.msg.sk { background: none; box-shadow: none; padding: 2px 4px; }
+.msg.sk.mine { background: none; }
 </style>
 </head>
 <body>
@@ -792,6 +797,7 @@ function render() {
   app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "") + (S.msheet ? menuSheet() : "") + (S.ssheet ? studySheet() : "") + (S.wsheet ? workSheet() : "");
   document.body.classList.remove("kb");
   bind();
+  initStickers();
   syncBack();
   if (S.scrollDown) { S.scrollDown = false; window.scrollTo(0, document.documentElement.scrollHeight); }
 }
@@ -991,12 +997,55 @@ document.addEventListener("click", (e) => {
   const sp = t.closest("[data-vspd]");
   if (sp) { const a = sp.closest(".vm").querySelector("audio"), next = a.playbackRate >= 2 ? 1 : a.playbackRate >= 1.5 ? 2 : 1.5; a.playbackRate = next; sp.textContent = next + "×"; }
 });
+// ---------- Стікери: webp, відео-webm і анімовані tgs (Lottie) ----------
+let lottiePromise;
+function loadLottie() {
+  return lottiePromise || (lottiePromise = new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js";
+    s.onload = () => res(window.lottie); s.onerror = rej; document.head.appendChild(s);
+  }));
+}
+async function playTgs(el, url) {
+  try {
+    const buf = await (await fetch(url)).arrayBuffer(), b = new Uint8Array(buf);
+    const text = b[0] === 0x1f && b[1] === 0x8b
+      ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text()
+      : new TextDecoder().decode(b);
+    const data = JSON.parse(text), lottie = await loadLottie();
+    el.innerHTML = ""; lottie.loadAnimation({ container: el, renderer: "svg", loop: true, autoplay: true, animationData: data });
+  } catch (_) { el.innerHTML = '<div class="mdn">Стікер</div>'; }
+}
+const stkIO = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { stkIO.unobserve(e.target); playTgs(e.target, e.target.dataset.tgs); } }), { rootMargin: "200px" }) : null;
+function initStickers() {
+  document.querySelectorAll("[data-tgs]:not([data-on])").forEach((el) => { el.dataset.on = "1"; if (stkIO) stkIO.observe(el); else playTgs(el, el.dataset.tgs); });
+}
+// старі стікери збережені як .webp, хоч насправді це tgs чи webm: за вмістом файлу обираємо правильний показ
+document.addEventListener("error", async (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== "IMG" || !img.hasAttribute("data-stk") || img.dataset.fb) return;
+  img.dataset.fb = "1";
+  try {
+    const url = img.src, b = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    let el;
+    if (b[0] === 0x1f && b[1] === 0x8b) { el = document.createElement("div"); el.className = "stk lot"; img.replaceWith(el); playTgs(el, url); return; }
+    if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) {
+      el = document.createElement("video"); el.className = "stk"; el.src = url; el.autoplay = el.loop = el.muted = true; el.setAttribute("playsinline", ""); img.replaceWith(el); return;
+    }
+    img.replaceWith(Object.assign(document.createElement("div"), { className: "mdn", textContent: "Стікер" }));
+  } catch (_) {}
+}, true);
 function mediaHtml(it) {
   if (!it.media_kind) return "";
   const label = MEDIA[it.media_kind] || "Файл";
   if (!it.url) return `<div class="mdn">${esc(label)}: файл недоступний</div>`;
   const u = esc(it.url);
-  if (it.media_kind === "photo" || it.media_kind === "sticker") return `<img src="${u}" alt="${esc(label)}" loading="lazy" decoding="async">`;
+  if (it.media_kind === "sticker") {
+    const ext = (String(it.url).split("?")[0].match(/\.([a-z0-9]+)$/i) || [])[1];
+    if (ext === "tgs") return `<div class="stk lot" data-tgs="${u}"></div>`;
+    if (ext === "webm") return `<video class="stk" src="${u}" autoplay loop muted playsinline></video>`;
+    return `<img class="stk" data-stk src="${u}" alt="${esc(label)}" loading="lazy" decoding="async">`;
+  }
+  if (it.media_kind === "photo") return `<img src="${u}" alt="${esc(label)}" loading="lazy" decoding="async">`;
   if (it.media_kind === "video_note") return `<div class="vnote" data-vnote><video src="${u}#t=0.1" playsinline preload="metadata"></video><svg class="vring" viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="47"/><circle class="pg" cx="50" cy="50" r="47" pathLength="100"/></svg><span class="vpl">${PLAY_SVG}${PAUSE_SVG}</span><span class="vtime num">0:00</span></div>`;
   if (it.media_kind === "voice") return `<div class="vm" data-vm><button type="button" class="vplay" data-vplay aria-label="Відтворити">${PLAY_SVG}${PAUSE_SVG}</button><div class="vw" data-vseek>${waveBars(it.url)}</div><span class="vd num">0:00</span><button type="button" class="vspd" data-vspd aria-label="Швидкість">1×</button><audio src="${u}" preload="metadata"></audio></div>`;
   if (["video", "animation"].includes(it.media_kind)) return `<video src="${u}#t=0.1" controls playsinline preload="metadata"></video>`;
@@ -1033,7 +1082,7 @@ function msgHtml(m) {
     return `<div class="msg old${cls}"><div class="tag">Було</div><div class="mt">${esc(m.orig_text || "—")}</div><time class="tm2 num">${t}</time></div>`
       + `<div class="msg new${cls}"><div class="tag">Змінено ${esc(timeStr(m.edited_at))}</div>${msgBody(m) || `<div class="mt">—</div>`}<time class="tm2 num">${timeStr(m.edited_at)}</time></div>`;
   }
-  return `<div class="msg${cls}">${msgBody(m)}<time class="tm2 num">${t}</time></div>`;
+  return `<div class="msg${cls}${m.kind === "sticker" && !m.text ? " sk" : ""}">${msgBody(m)}<time class="tm2 num">${t}</time></div>`;
 }
 function threadHtml() {
   if (S.thr === null || S.thr === undefined) return `<div class="empty">Завантаження…</div>`;
