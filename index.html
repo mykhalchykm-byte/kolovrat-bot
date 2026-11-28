@@ -1082,7 +1082,7 @@ function msgHtml(m) {
     return `<div class="msg old${cls}"><div class="tag">Було</div><div class="mt">${esc(m.orig_text || "—")}</div><time class="tm2 num">${t}</time></div>`
       + `<div class="msg new${cls}"><div class="tag">Змінено ${esc(timeStr(m.edited_at))}</div>${msgBody(m) || `<div class="mt">—</div>`}<time class="tm2 num">${timeStr(m.edited_at)}</time></div>`;
   }
-  return `<div class="msg${cls}${m.kind === "sticker" && !m.text ? " sk" : ""}">${msgBody(m)}<time class="tm2 num">${t}</time></div>`;
+  return `<div class="msg${cls}${(m.kind === "sticker" || m.kind === "video_note") && !m.text ? " sk" : ""}">${msgBody(m)}<time class="tm2 num">${t}</time></div>`;
 }
 function threadHtml() {
   if (S.thr === null || S.thr === undefined) return `<div class="empty">Завантаження…</div>`;
