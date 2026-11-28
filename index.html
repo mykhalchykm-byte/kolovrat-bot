@@ -1015,10 +1015,12 @@ document.addEventListener("click", (ev) => {
 const KIND = { deleted: "Видалене", edited: "Змінене" };
 const MEDIA = { photo: "Фото", video: "Відео", voice: "Голосове", audio: "Аудіо", video_note: "Відеокружок", document: "Файл", sticker: "Стікер", animation: "GIF" };
 const initial = (n) => esc((n || "?").trim().charAt(0).toUpperCase());
+// у чатах завжди видно рік: у списку «28.11.2026», у переписці розділювач дня «сб, 28 листопада 2026 р.»
 const shortWhen = (iso) => dayKey(iso) === todayKey()
   ? timeStr(iso)
-  : new Intl.DateTimeFormat("uk-UA", { timeZone: S.tz, day: "2-digit", month: "2-digit" }).format(new Date(iso));
-const dayLbl = (iso) => { const k = dayKey(iso), t = todayKey(); return k === t ? "Сьогодні" : k === addDays(t, -1) ? "Вчора" : longDate(iso); };
+  : new Intl.DateTimeFormat("uk-UA", { timeZone: S.tz, day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
+const longDateY = (iso) => new Intl.DateTimeFormat("uk-UA", { timeZone: S.tz, weekday: "short", day: "numeric", month: "long", year: "numeric" }).format(new Date(iso)).replace(/\s*р\.$/, "");
+const dayLbl = (iso) => { const k = dayKey(iso), t = todayKey(); return k === t ? "Сьогодні" : k === addDays(t, -1) ? "Вчора" : longDateY(iso); };
 const prevText = (c) => String(c.last_body || "").split("\n")[0].replace(/^\d\)\s*/, "");
 
 function lastPrev(c) {
