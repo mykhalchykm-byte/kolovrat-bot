@@ -621,6 +621,17 @@ span.hchk { border-style: dashed; opacity: .7; }
 .pinned { color: var(--muted); display: inline-flex; margin-right: 4px; }
 .pinned svg { width: 13px; height: 13px; }
 .cr { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.clipbtn { width: 32px; height: 32px; margin: 0 0 0 -8px; border-radius: 50%; color: var(--accent); display: grid; place-items: center; flex: none; }
+.clipbtn svg { width: 20px; height: 20px; }
+.bact { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.bact .btn, .bact a.btn { height: 34px; font-size: 14px; display: inline-flex; align-items: center; text-decoration: none; }
+.sfile { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: .5px solid var(--line); }
+.sfile:first-of-type { border-top: 0; }
+.sfile .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sfile .sub { color: var(--muted); font-size: 12px; }
+.sheet .block { margin-bottom: 12px; }
+.sheet .sbtns { display: grid; gap: 8px; margin: 6px 0 14px; }
+.sheet .sbtns .btn { height: 44px; font-size: 16px; }
 </style>
 </head>
 <body>
@@ -722,6 +733,7 @@ const ICON = {
   ai: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5 10.6 7 15 8.5 10.6 10 9 14.5 7.4 10 3 8.5 7.4 7z"/><path d="M14.5 2.5v2M13.5 3.5h2"/></svg>',
   back: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3 5 9l6 6"/></svg>',
   send: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5v-11M4.5 8 9 3.5 13.5 8"/></svg>',
+  clip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.6"/></svg>',
   pin: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.8 1.6 14.4 6.2l-1.2.5-2.1 2.1.2 2.7-1 1-2.6-2.6-3.7 3.7-.9-.9 3.7-3.7L2.2 6.4l1-1 2.7.2 2.1-2.1z"/></svg>',
   copy: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="9" height="9" rx="2.5"/><path d="M12 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h1"/></svg>',
@@ -735,7 +747,7 @@ function render() {
   else if (S.tab === "tasks") v = viewTasks();
   else if (S.tab === "ai") v = viewAI();
   else v = viewBot();
-  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "") + (S.msheet ? menuSheet() : "");
+  app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "") + (S.msheet ? menuSheet() : "") + (S.ssheet ? studySheet() : "") + (S.wsheet ? workSheet() : "");
   document.body.classList.remove("kb");
   bind();
   syncBack();
@@ -943,7 +955,7 @@ function msgsHtml() {
     return `<div class="empty"><b>Запитайте що завгодно</b>БОТІК знає ваш календар і може додавати та переносити події. Кнопка з роботом угорі надішле аналіз бота.</div>
       <div class="sugg">${SUGG.map((t) => `<button class="chip" data-sg="${esc(t)}">${esc(t)}</button>`).join("")}</div>`;
   }
-  return S.msgs.map((m) => `<div class="bub ${m.role === "user" ? "me" : "bot"}${m.err ? " err" : ""}">${esc(m.content)}</div>`).join("")
+  return S.msgs.map((m) => `<div class="bub ${m.role === "user" ? "me" : "bot"}${m.err ? " err" : ""}">${esc(m.content)}${m.actions ? `<div class="bact">${m.actions.map((a) => a.href ? `<a class="btn" href="${esc(a.href)}" target="_blank" rel="noopener" download>${esc(a.label)}</a>` : `<button type="button" class="btn ghost" data-sact="${esc(a.id)}">${esc(a.label)}</button>`).join("")}</div>` : ""}</div>`).join("")
     + (S.busy ? `<div class="bub bot typing" role="status" aria-label="БОТІК пише"><i></i><i></i><i></i></div>` : "");
 }
 function viewAI() {
@@ -951,7 +963,7 @@ function viewAI() {
     <div class="mo">Питання, плани, поради</div></div>
     <div class="hact">${S.msgs && S.msgs.length ? `<button class="linkbtn" data-aclear>Очистити</button>` : ""}<button class="robo" data-report aria-label="Аналіз бота" title="Аналіз бота">${ICON.bot}</button></div></header>
     <div class="msgs" id="msgs">${msgsHtml()}</div>
-    <div class="composer"><form id="af"><textarea id="ai" rows="1" maxlength="4000" placeholder="Напишіть БОТІКу" aria-label="Повідомлення для БОТІКа">${esc(S.draft)}</textarea>
+    <div class="composer"><form id="af"><button type="button" class="clipbtn" data-clip aria-label="Завантажити файл" title="Завантажити файл">${ICON.clip}</button><textarea id="ai" rows="1" maxlength="4000" placeholder="Напишіть БОТІКу" aria-label="Повідомлення для БОТІКа">${esc(S.draft)}</textarea>
     <button class="send" type="submit" aria-label="Надіслати" disabled>${ICON.send}</button></form></div>`;
 }
 
@@ -1193,6 +1205,87 @@ function demoApi(action, body) {
   if (action === "event_add") D.events.push({ id: Date.now(), title: body.title, start_at: new Date(body.start + "+02:00").toISOString(), end_at: new Date(new Date(body.start + "+02:00").getTime() + body.duration_min * 60e3).toISOString(), notes: body.notes || null, source_name: "Застосунок", remind_min: body.remind_min, status: "confirmed" });
   return Promise.resolve({ ok: true, events: D.events });
 }
+
+// ---------- Методички, зразки й готові роботи ----------
+const WTYPES = ["Модульна контрольна", "Курсова робота", "Реферат", "Лабораторна робота", "Інша робота"];
+const KLABEL = { method: "Методичка", sample: "Зразок" };
+function studySheet() {
+  const files = S.sfiles, row = (f) => `<div class="sfile"><div class="nm">${esc(f.name)}<div class="sub">${KLABEL[f.kind] || ""}${f.chars ? "" : " · текст не прочитано"}</div></div><button class="btn ghost danger" data-sdel="${f.id}">Видалити</button></div>`;
+  const list = files == null ? `<p class="note" style="color:var(--muted)">Завантаження…</p>` : files.length ? `<section class="block" style="padding:0 16px">${files.map(row).join("")}</section>` : `<p class="note" style="color:var(--muted);margin:0 4px 12px">Поки немає файлів. Спершу завантажте методичку.</p>`;
+  return `<div class="sheet-wrap" data-sclose><div class="sheet" role="dialog" aria-label="Файли для БОТІКа"><h3>Файли</h3>
+    <div class="sbtns"><button class="btn" data-spick="method">Завантажити методичку</button><button class="btn ghost" data-spick="sample">Завантажити приклад</button><button class="btn ghost" data-swork>Створити роботу</button></div>
+    ${list}<p class="note" style="color:var(--muted);font-size:13px;margin:0 4px">Файли PDF, DOCX, TXT до 8 МБ. Методички визначають вимоги, зразки показують оформлення й стиль.</p>
+    <div class="acts"><button type="button" class="btn ghost" data-sclose-btn>Закрити</button></div></div></div>`;
+}
+function workSheet() {
+  const d = S.wdraft;
+  return `<div class="sheet-wrap" data-wclose><form class="sheet" id="wf" role="dialog" aria-label="Створити роботу"><h3>Створити роботу</h3>
+    <div class="field"><span>Тип роботи</span><div class="opts">${WTYPES.map((t) => `<button type="button" class="chip" data-wtype="${esc(t)}" aria-pressed="${d.type === t}">${esc(t)}</button>`).join("")}</div></div>
+    <label class="field"><span>Завдання, тема або варіант</span><textarea class="inp" name="task" maxlength="4000" style="height:140px" placeholder="Наприклад: варіант 7, тема «Правові основи захисту персональних даних»">${esc(d.task)}</textarea></label>
+    <div class="acts"><button type="button" class="btn ghost" data-wclose-btn>Скасувати</button><button class="btn" type="submit">Створити</button></div></form></div>`;
+}
+async function openStudy() { S.ssheet = true; S.sfiles = S.sfiles || null; render(); try { const j = await api("study_list"); S.sfiles = j.files || []; } catch (e) { S.sfiles = []; toast(errText(e)); } if (S.ssheet) render(); }
+function botSay(content, actions) { if (S.msgs === null) S.msgs = []; const m = { role: "assistant", content, actions }; S.msgs.push(m); if (S.tab === "ai") renderMsgs(); return m; }
+function pickFile(kind) {
+  const i = document.createElement("input"); i.type = "file"; i.accept = ".pdf,.docx,.txt,.md";
+  i.onchange = () => {
+    const f = i.files && i.files[0]; if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { toast("Файл більший за 8 МБ"); return; }
+    const r = new FileReader();
+    r.onload = async () => {
+      toast("Завантажую…");
+      try {
+        const j = await api("study_upload", { kind, name: f.name, data: String(r.result).split(",")[1] || "" });
+        S.sfiles = j.files || []; S.ssheet = false; buzz("medium"); render();
+        if (j.no_text) botSay(`Файл «${f.name}» збережено, але текст із нього прочитати не вдалося (можливо, це скан). Завантажте версію з текстом.`);
+        else if (kind === "method") botSay(`Методичку «${f.name}» додано. Тепер завантажте приклад оформлення або одразу створіть роботу.`, [{ id: "sample", label: "Завантажити приклад" }, { id: "make", label: "Створити роботу" }]);
+        else botSay(`Зразок «${f.name}» додано. Можна створювати роботу.`, [{ id: "make", label: "Створити роботу" }]);
+      } catch (e) { toast(e.detail || errText(e)); }
+    };
+    r.readAsDataURL(f);
+  };
+  i.click();
+}
+async function runWork(type, task) {
+  const m = botSay(`Створюю: ${type}. Це займе кілька хвилин, можна не чекати на цьому екрані.`);
+  try {
+    const j = await api("study_generate", { work_type: type, task });
+    const t0 = Date.now();
+    const poll = async () => {
+      let p;
+      try { p = await api("study_job", { id: j.job_id }); } catch (e) { m.content = errText(e); m.err = true; renderMsgs(); return; }
+      if (p.status === "done" && p.url) { m.content = `Готово: ${p.name || "робота"}. Перевірте текст і оформлення перед здачею.`; m.actions = [{ href: p.url, label: "Завантажити файл" }]; renderMsgs(); buzz("medium"); return; }
+      if (p.status === "error") { m.content = p.error || "Не вдалося створити роботу."; m.err = true; renderMsgs(); return; }
+      if (Date.now() - t0 > 12 * 60000) { m.content = "Створення триває надто довго. Спробуйте ще раз."; m.err = true; renderMsgs(); return; }
+      m.content = `Створюю: ${type}. ${p.progress || ""}`; renderMsgs(); setTimeout(poll, 4000);
+    };
+    setTimeout(poll, 3000);
+  } catch (e) { m.content = e.detail || errText(e); m.err = true; renderMsgs(); }
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target; let b;
+  if (t.closest("[data-clip]")) { openStudy(); return; }
+  if (t.closest("[data-sclose-btn]") || (t.classList && t.classList.contains("sheet-wrap") && t.hasAttribute("data-sclose"))) { S.ssheet = false; render(); return; }
+  if ((b = t.closest("[data-spick]"))) { pickFile(b.dataset.spick); return; }
+  if ((b = t.closest("[data-sact]"))) { if (b.dataset.sact === "sample") pickFile("sample"); else if (b.dataset.sact === "make") { S.wdraft = S.wdraft || { type: WTYPES[0], task: "" }; S.wsheet = true; render(); } return; }
+  if (t.closest("[data-swork]")) { S.ssheet = false; S.wdraft = S.wdraft || { type: WTYPES[0], task: "" }; S.wsheet = true; render(); return; }
+  if ((b = t.closest("[data-sdel]"))) {
+    if (!confirm("Видалити файл?")) return;
+    try { const j = await api("study_delete", { id: +b.dataset.sdel }); S.sfiles = j.files || []; render(); toast("Файл видалено"); } catch (e) { toast(errText(e)); }
+    return;
+  }
+  if (t.closest("[data-wclose-btn]") || (t.classList && t.classList.contains("sheet-wrap") && t.hasAttribute("data-wclose"))) { S.wsheet = false; render(); return; }
+  if ((b = t.closest("[data-wtype]")) && S.wdraft) {
+    const ta = document.querySelector("#wf [name=task]"); if (ta) S.wdraft.task = ta.value;
+    S.wdraft.type = b.dataset.wtype; document.querySelectorAll("#wf [data-wtype]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  }
+});
+document.addEventListener("submit", (ev) => {
+  if (ev.target.id !== "wf") return; ev.preventDefault();
+  const task = ev.target.task.value.trim(), type = (S.wdraft && S.wdraft.type) || WTYPES[0];
+  if (!task) { toast("Опишіть завдання, тему чи варіант"); return; }
+  S.wsheet = false; S.wdraft = null; S.tab = "ai"; render(); S.scrollDown = true; runWork(type, task);
+});
 
 // ---------- старт ----------
 function applyTheme() {
