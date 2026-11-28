@@ -621,6 +621,25 @@ span.hchk { border-style: dashed; opacity: .7; }
 .pinned { color: var(--muted); display: inline-flex; margin-right: 4px; }
 .pinned svg { width: 13px; height: 13px; }
 .cr { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+/* Переписка: усі повідомлення чату */
+.thread { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; }
+.msg { max-width: 84%; padding: 7px 12px 5px; border-radius: 18px; overflow-wrap: anywhere; background: var(--surface); align-self: flex-start; border-bottom-left-radius: 5px; }
+.msg.mine { align-self: flex-end; background: var(--accent-soft); border-bottom-left-radius: 18px; border-bottom-right-radius: 5px; }
+.msg .mt { white-space: pre-wrap; }
+.msg .tm2 { display: block; text-align: right; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.msg .tag { font-size: 11px; font-weight: 600; margin-bottom: 2px; }
+.msg.del { background: rgba(255,59,48,.2); box-shadow: inset 0 0 0 1px rgba(255,59,48,.45); }
+.msg.del .mt, .msg.del .mdn { text-decoration: line-through; }
+.msg.del .tag { color: var(--danger); }
+.msg.old { background: rgba(255,204,0,.28); box-shadow: inset 0 0 0 1px rgba(255,204,0,.6); }
+.msg.old .mt { text-decoration: line-through; }
+.msg.old .tag { color: var(--amber); }
+.msg.new { background: rgba(52,199,89,.25); box-shadow: inset 0 0 0 1px rgba(52,199,89,.55); }
+.msg.new .tag { color: #248a3d; }
+.msg img, .msg video { max-width: 100%; max-height: 320px; border-radius: 12px; display: block; margin-bottom: 4px; }
+.msg video.vn { width: 220px; height: 220px; border-radius: 50%; object-fit: cover; }
+.msg audio { width: 240px; max-width: 100%; margin-bottom: 4px; }
+.msg.del img, .msg.del video { opacity: .7; }
 .clipbtn { width: 32px; height: 32px; margin: 0 0 0 -8px; border-radius: 50%; color: var(--accent); display: grid; place-items: center; flex: none; }
 .clipbtn svg { width: 20px; height: 20px; }
 .bact { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -875,6 +894,13 @@ const shortWhen = (iso) => dayKey(iso) === todayKey()
 const dayLbl = (iso) => { const k = dayKey(iso), t = todayKey(); return k === t ? "Сьогодні" : k === addDays(t, -1) ? "Вчора" : longDate(iso); };
 const prevText = (c) => String(c.last_body || "").split("\n")[0].replace(/^\d\)\s*/, "");
 
+function lastPrev(c) {
+  if (c.last_msg_at) {
+    const txt = c.last_msg || (c.last_msg_kind ? "[" + (MEDIA[c.last_msg_kind] || "файл") + "]" : "");
+    return `${c.last_msg_deleted ? `<span class="k deleted">Видалене</span> ` : c.last_mine ? "Ви: " : ""}${esc(String(txt).split("\n")[0])}`;
+  }
+  return c.last_kind ? `<span class="k ${c.last_kind}">${KIND[c.last_kind] || ""}</span> ${esc(prevText(c))}` : "Повідомлень поки немає";
+}
 function chatRows() {
   const list = S.cchats;
   let out = "";
@@ -887,8 +913,8 @@ function chatRows() {
   return out + f.map((c) => `<button class="crow" data-chat="${c.chat_id}">
     <div class="av">${initial(c.name)}</div>
     <div class="cm"><div class="cn">${esc(c.name)}</div>
-    <div class="cl">${c.last_kind ? `<span class="k ${c.last_kind}">${KIND[c.last_kind] || ""}</span> ${esc(prevText(c))}` : "Видалених поки немає"}</div></div>
-    <div class="cr">${c.pinned ? `<span class="pinned" aria-label="Закріплено">${ICON.pin}</span>` : ""}${c.last_at ? `<span class="ct num">${shortWhen(c.last_at)}</span>` : ""}${c.count ? `<span class="badge num">${c.count}</span>` : ""}</div></button>`).join("");
+    <div class="cl">${lastPrev(c)}</div></div>
+    <div class="cr">${c.pinned ? `<span class="pinned" aria-label="Закріплено">${ICON.pin}</span>` : ""}${(c.last_msg_at || c.last_at) ? `<span class="ct num">${shortWhen(c.last_msg_at || c.last_at)}</span>` : ""}${c.count ? `<span class="badge num">${c.count}</span>` : ""}</div></button>`).join("");
 }
 
 function viewChats() {
@@ -904,7 +930,7 @@ function mediaHtml(it) {
   if (!it.url) return `<div class="mdn">${esc(label)}: файл недоступний</div>`;
   const u = esc(it.url);
   if (it.media_kind === "photo" || it.media_kind === "sticker") return `<img src="${u}" alt="${esc(label)}" loading="lazy">`;
-  if (["video", "animation", "video_note"].includes(it.media_kind)) return `<video src="${u}" controls playsinline preload="metadata"></video>`;
+  if (["video", "animation", "video_note"].includes(it.media_kind)) return `<video${it.media_kind === "video_note" ? ' class="vn"' : ""} src="${u}" controls playsinline preload="metadata"></video>`;
   if (it.media_kind === "voice" || it.media_kind === "audio") return `<audio src="${u}" controls preload="none"></audio>`;
   return `<div class="mdn"><a href="${u}" target="_blank" rel="noopener">${esc(label)}: відкрити</a></div>`;
 }
@@ -926,6 +952,30 @@ function card(it) {
   return `<article class="fc ${esc(it.kind)}"><div class="fh"><b>${esc(label)}</b><time class="num">${timeStr(it.at)}</time></div>${who}${inner}</article>`;
 }
 
+// ---------- Переписка ----------
+function msgBody(m) {
+  const media = m.kind ? mediaHtml({ media_kind: m.kind, url: m.url }) : "";
+  return media + (m.text ? `<div class="mt">${esc(m.text)}</div>` : "");
+}
+function msgHtml(m) {
+  const cls = m.mine ? " mine" : "", t = timeStr(m.at);
+  if (m.deleted_at) return `<div class="msg del${cls}"><div class="tag">Видалено ${esc(timeStr(m.deleted_at))}${m.edited_at ? " · було змінено" : ""}</div>${msgBody(m) || `<div class="mt">—</div>`}<time class="tm2 num">${t}</time></div>`;
+  if (m.edited_at) {
+    return `<div class="msg old${cls}"><div class="tag">Було</div><div class="mt">${esc(m.orig_text || "—")}</div><time class="tm2 num">${t}</time></div>`
+      + `<div class="msg new${cls}"><div class="tag">Змінено ${esc(timeStr(m.edited_at))}</div>${msgBody(m) || `<div class="mt">—</div>`}<time class="tm2 num">${timeStr(m.edited_at)}</time></div>`;
+  }
+  return `<div class="msg${cls}">${msgBody(m)}<time class="tm2 num">${t}</time></div>`;
+}
+function threadHtml() {
+  if (S.thr === null || S.thr === undefined) return `<div class="empty">Завантаження…</div>`;
+  if (S.thrErr) return `<div class="notice">${S.thrErr.code === "db" ? "Не вдалося прочитати повідомлення. Виконайте messages_ui.sql у Supabase." + (S.thrErr.detail ? " (" + esc(S.thrErr.detail) + ")" : "") : esc(errText(S.thrErr))}</div>`;
+  if (!S.thr.length) return `<div class="empty"><b>Поки нічого</b>Повідомлення з'являться тут, коли в чаті щось надійде.</div>`;
+  let last = "";
+  return (S.thrMore ? `<button class="btn ghost moreb" data-thrmore>Показати раніше</button>` : "") + `<div class="thread">` + S.thr.map((m) => {
+    const d = dayKey(m.at), sep = d !== last ? `<div class="day-sep">${esc(dayLbl(m.at))}</div>` : "";
+    last = d; return sep + msgHtml(m);
+  }).join("") + `</div>`;
+}
 function viewChat() {
   const c = (S.cchats || []).find((x) => x.chat_id === S.cv) || { name: "Чат" };
   let body = "";
@@ -941,10 +991,12 @@ function viewChat() {
       return sep + card(it);
     }).join("");
   }
+  const mode = S.cmode || "all";
   return `<div class="cstick"><header class="chead"><button class="back" data-back aria-label="До списку чатів">${ICON.back}</button>
     <div class="cm"><div class="cn">${esc(c.name)}</div></div><button class="hpen" data-cmenu aria-label="Дії з людиною">${ICON.more}</button></header>
+    <div class="seg" role="tablist" aria-label="Режим чату"><button role="tab" data-cmode="all" aria-selected="${mode === "all"}">Усі повідомлення</button><button role="tab" data-cmode="del" aria-selected="${mode === "del"}">Видалене й змінене</button></div>
 </div>
-    <div id="feed">${body}</div>`;
+    <div id="feed">${mode === "all" ? threadHtml() : body}</div>`;
 }
 
 // ---------- Асистент ----------
@@ -1081,13 +1133,41 @@ async function loadFeedChats() {
 
 async function openChat(id) {
   { const cc = (S.cchats || []).find((x) => x.chat_id === id); if (cc) cc.count = 0; }
-  listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; buzz(); render(); window.scrollTo(0, 0);
-  try {
-    const j = await api("feed", { chat_id: id, open: true });
-    S.citems = j.items || []; S.hasMore = !!j.has_more;
-  } catch (e) { S.citems = []; S.itemsErr = e; }
+  listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; S.thr = null; S.thrMore = false; S.thrErr = null; S.cmode = "all"; buzz(); render(); window.scrollTo(0, 0);
+  const [fe, th] = await Promise.allSettled([api("feed", { chat_id: id, open: true }), api("chat_messages", { chat_id: id })]);
+  if (fe.status === "fulfilled") { S.citems = fe.value.items || []; S.hasMore = !!fe.value.has_more; } else { S.citems = []; S.itemsErr = fe.reason; }
+  if (th.status === "fulfilled") { S.thr = th.value.items || []; S.thrMore = !!th.value.has_more; } else { S.thr = []; S.thrErr = th.reason; }
   if (S.cv === id) { S.scrollDown = true; render(); }
 }
+async function moreThread() {
+  const first = S.thr && S.thr[0]; if (!first) return;
+  try {
+    const j = await api("chat_messages", { chat_id: S.cv, before_id: first.mid });
+    S.thr = [...(j.items || []), ...S.thr]; S.thrMore = !!j.has_more; render();
+  } catch (e) { toast(errText(e)); }
+}
+// тихе оновлення відкритої переписки: нові, видалені й змінені повідомлення
+async function refreshThread() {
+  if (S.tab !== "chats" || S.cv == null || (S.cmode || "all") !== "all" || !S.thr) return;
+  const id = S.cv;
+  try {
+    const j = await api("chat_messages", { chat_id: id });
+    if (S.cv !== id || !S.thr) return;
+    const fresh = j.items || [], map = new Map(S.thr.map((m) => [m.mid, m]));
+    for (const m of fresh) map.set(m.mid, m);
+    const next = [...map.values()].sort((a, b) => a.mid - b.mid);
+    const changed = JSON.stringify(next) !== JSON.stringify(S.thr.slice().sort((a, b) => a.mid - b.mid));
+    if (!changed) return;
+    const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 100, y = window.scrollY;
+    S.thr = next; render();
+    if (bottom) window.scrollTo(0, document.documentElement.scrollHeight); else window.scrollTo(0, y);
+  } catch (_) {}
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-cmode]");
+  if (b && S.cv != null) { S.cmode = b.dataset.cmode; S.scrollDown = true; render(); return; }
+  if (ev.target.closest("[data-thrmore]")) moreThread();
+});
 async function moreFeed() {
   const first = S.citems && S.citems[0]; if (!first) return;
   try {
@@ -1625,6 +1705,7 @@ async function refreshEvents() {
     S.events = j.events || [];
     if (S.tab === "cal") render();
     if (S.tab === "chats" && S.cv == null) loadFeedChats();
+    refreshThread();
   } catch (_) {} finally { refreshBusy = false; }
 }
 function startLive() {
