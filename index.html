@@ -819,7 +819,7 @@ function render() {
   app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "") + (S.msheet ? menuSheet() : "") + (S.ssheet ? studySheet() : "") + (S.wsheet ? workSheet() : "");
   document.body.classList.remove("kb");
   bind();
-  initStickers(); fillFileSizes();
+  initStickers(); fillFileSizes(); lazyVideos();
   syncBack();
   if (S.scrollDown) { S.scrollDown = false; window.scrollTo(0, document.documentElement.scrollHeight); }
 }
@@ -1056,6 +1056,9 @@ document.addEventListener("error", async (e) => {
     img.replaceWith(Object.assign(document.createElement("div"), { className: "mdn", textContent: "Стікер" }));
   } catch (_) {}
 }, true);
+// відео й кружки починають вантажитись, лише коли наближаються до екрана (раніше вантажились усі одразу)
+const _lv = "IntersectionObserver" in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { _lv.unobserve(e.target); e.target.src = e.target.dataset.lazy; } }, { rootMargin: "400px" }) : null;
+function lazyVideos() { document.querySelectorAll("video[data-lazy]").forEach((v) => { if (_lv) _lv.observe(v); else v.src = v.dataset.lazy; }); }
 const FILE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>`;
 function fileSize(n) { n = +n; if (!Number.isFinite(n) || n <= 0) return ""; if (n < 1024) return n + " Б"; if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0).replace(".", ",") + " КБ"; return (n / 1048576).toFixed(1).replace(".", ",") + " МБ"; }
 // ім'я й розмір, вшиті бекендом у шлях файлу: <msg>_<ts>_<size>_<base64url(ім'я)>.<ext>
@@ -1092,7 +1095,7 @@ function mediaView() {
     if (!m.url) return "";
     const u = esc(m.url), dl = m.deleted ? `<span class="mdl" title="Видалено"></span>` : "";
     if (m.kind === "photo") return `<a class="mth" href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Фото" loading="lazy" decoding="async">${dl}</a>`;
-    return `<a class="mth" href="${u}" target="_blank" rel="noopener"><video src="${u}#t=0.1" preload="metadata" muted playsinline></video><span class="mk">▶ ${m.kind === "animation" ? "GIF" : m.kind === "video_note" ? "кружок" : "відео"}</span>${dl}</a>`;
+    return `<a class="mth" href="${u}" target="_blank" rel="noopener"><video data-lazy="${u}#t=0.1" preload="metadata" muted playsinline disablepictureinpicture></video><span class="mk">▶ ${m.kind === "animation" ? "GIF" : m.kind === "video_note" ? "кружок" : "відео"}</span>${dl}</a>`;
   };
   const isThumb = (m) => ["photo", "video", "video_note", "animation"].includes(m.kind);
   const body = days.map((x) => {
@@ -1130,9 +1133,9 @@ function mediaHtml(it) {
     return `<img class="stk" data-stk src="${u}" alt="${esc(label)}" loading="lazy" decoding="async">`;
   }
   if (it.media_kind === "photo") return `<img src="${u}" alt="${esc(label)}" loading="lazy" decoding="async">`;
-  if (it.media_kind === "video_note") return `<div class="vnote" data-vnote><video src="${u}#t=0.1" playsinline preload="metadata"></video><svg class="vring" viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="47"/><circle class="pg" cx="50" cy="50" r="47" pathLength="100"/></svg><span class="vpl">${PLAY_SVG}${PAUSE_SVG}</span><span class="vtime num">0:00</span></div>`;
+  if (it.media_kind === "video_note") return `<div class="vnote" data-vnote><video data-lazy="${u}#t=0.1" playsinline preload="metadata"></video><svg class="vring" viewBox="0 0 100 100" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="47"/><circle class="pg" cx="50" cy="50" r="47" pathLength="100"/></svg><span class="vpl">${PLAY_SVG}${PAUSE_SVG}</span><span class="vtime num">0:00</span></div>`;
   if (it.media_kind === "voice") return `<div class="vm" data-vm><button type="button" class="vplay" data-vplay aria-label="Відтворити">${PLAY_SVG}${PAUSE_SVG}</button><div class="vw" data-vseek>${waveBars(it.url)}</div><span class="vd num">0:00</span><button type="button" class="vspd" data-vspd aria-label="Швидкість">1×</button><audio src="${u}" preload="metadata"></audio></div>`;
-  if (["video", "animation"].includes(it.media_kind)) return `<video src="${u}#t=0.1" controls playsinline preload="metadata"></video>`;
+  if (["video", "animation"].includes(it.media_kind)) return `<video data-lazy="${u}#t=0.1" controls playsinline preload="metadata"></video>`;
   if (it.media_kind === "audio") return `<audio src="${u}" controls preload="none"></audio>`;
   if (it.media_kind === "document") return docHtml(it.url);
   return `<div class="mdn"><a href="${u}" target="_blank" rel="noopener">${esc(label)}: відкрити</a></div>`;
