@@ -682,6 +682,18 @@ span.hchk { border-style: dashed; opacity: .7; }
 .fdoc .fnm { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .fdoc .fsz { color: var(--muted); font-size: 13px; margin-top: 1px; }
 .fdoc .ftx { min-width: 0; flex: 1; }
+/* Стрічка медіа людини */
+.mchips { margin: 4px 0 10px; }
+.mday { margin: 12px 0 6px; }
+.mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-bottom: 8px; border-radius: 12px; overflow: hidden; }
+.mth { position: relative; display: block; aspect-ratio: 1; background: var(--surface); }
+.mth img, .mth video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mth .mk { position: absolute; left: 6px; bottom: 6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; display: grid; place-items: center; }
+.mth .mdl { position: absolute; right: 6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+.mrow { background: var(--surface); border-radius: 18px; padding: 8px 12px 5px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.mrow.del { background: rgba(255,59,48,.2); box-shadow: inset 0 0 0 1px rgba(255,59,48,.45); }
+.mrow .mt { white-space: pre-wrap; }
+.mrow .tm2 { display: block; text-align: right; font-size: 11px; color: var(--muted); margin-top: 2px; }
 /* Стікери */
 .stk { width: 160px !important; height: 160px !important; max-width: 100%; max-height: none !important; object-fit: contain; background: none; border-radius: 0 !important; display: block; margin: 0 0 2px !important; }
 .stk.lot svg { width: 100%; height: 100%; display: block; }
@@ -1065,6 +1077,45 @@ function fillFileSizes(root = document) {
     fetch(url, { method: "HEAD" }).then((r) => { const n = r.headers.get("content-length"); if (n) document.querySelectorAll("[data-fsz]").forEach((x) => { if (x.dataset.fsz === url) x.textContent = fileSize(n); }); }).catch(() => {});
   });
 }
+ICON.media = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 9"/></svg>`;
+const MGROUPS = [["all", "Усі"], ["photo", "Фото"], ["video", "Відео"], ["voice", "Голосові"], ["files", "Файли"]];
+function mediaView() {
+  const g = S.mgroup || "all";
+  const chips = `<div class="sugg mchips">${MGROUPS.map(([k, l]) => `<button class="chip" data-mgroup="${k}" aria-pressed="${g === k}">${l}</button>`).join("")}</div>`;
+  if (S.media == null) return chips + `<div class="empty">Завантаження…</div>`;
+  if (!S.media.length) return chips + `<div class="empty"><b>Поки немає медіа</b>Збережені фото, відео, голосові й файли цієї людини з'являться тут.</div>`;
+  const days = []; let cur = null;
+  for (const m of S.media) { const d = dayKey(m.at); if (!cur || cur.d !== d) { cur = { d, at: m.at, items: [] }; days.push(cur); } cur.items.push(m); }
+  const thumb = (m) => {
+    if (!m.url) return "";
+    const u = esc(m.url), dl = m.deleted ? `<span class="mdl" title="Видалено"></span>` : "";
+    if (m.kind === "photo") return `<a class="mth" href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Фото" loading="lazy" decoding="async">${dl}</a>`;
+    return `<a class="mth" href="${u}" target="_blank" rel="noopener"><video src="${u}#t=0.1" preload="metadata" muted playsinline></video><span class="mk">▶ ${m.kind === "animation" ? "GIF" : m.kind === "video_note" ? "кружок" : "відео"}</span>${dl}</a>`;
+  };
+  const isThumb = (m) => ["photo", "video", "video_note", "animation"].includes(m.kind);
+  const body = days.map((x) => {
+    const grid = x.items.filter(isThumb).map(thumb).join(""), rows = x.items.filter((m) => !isThumb(m)).map((m) =>
+      `<div class="mrow${m.deleted ? " del" : ""}">${mediaHtml({ media_kind: m.kind, url: m.url })}${m.text ? `<div class="mt">${esc(m.text)}</div>` : ""}<time class="tm2 num">${timeStr(m.at)}${m.deleted ? " · видалено" : ""}</time></div>`).join("");
+    return `<div class="day-sep mday">${esc(dayLbl(x.at))}</div>${grid ? `<div class="mgrid">${grid}</div>` : ""}${rows}`;
+  }).join("");
+  return chips + body + (S.mmore ? `<button class="btn ghost moreb" data-mmore>Показати раніше</button>` : "");
+}
+async function loadMedia(reset) {
+  const id = S.cv, group = S.mgroup || "all";
+  if (reset) { S.media = null; S.mchat = id; S.mmore = false; render(); }
+  try {
+    const before = !reset && S.media && S.media.length ? S.media[S.media.length - 1].mid : undefined;
+    const j = await api("chat_media", { chat_id: id, group, before_id: before });
+    if (S.cv !== id || (S.mgroup || "all") !== group) return;
+    S.media = reset ? (j.items || []) : [...(S.media || []), ...(j.items || [])]; S.mmore = !!j.has_more;
+  } catch (e) { if (reset) S.media = []; toast(errText(e)); }
+  if (S.cv === id && S.cmode === "media") render();
+}
+document.addEventListener("click", (ev) => {
+  const g = ev.target.closest("[data-mgroup]");
+  if (g && S.cv != null) { S.mgroup = g.dataset.mgroup; loadMedia(true); return; }
+  if (ev.target.closest("[data-mmore]")) loadMedia(false);
+});
 function mediaHtml(it) {
   if (!it.media_kind) return "";
   const label = MEDIA[it.media_kind] || "Файл";
@@ -1142,9 +1193,9 @@ function viewChat() {
     }).join("");
   }
   return `<div class="cstick"><header class="chead"><button class="back" data-back aria-label="До списку чатів">${ICON.back}</button>
-    <div class="cm"><div class="cn">${esc(c.name)}</div></div><button class="hpen" data-cmenu aria-label="Дії з людиною">${ICON.more}</button></header>
+    <div class="cm"><div class="cn">${esc(c.name)}</div></div><button class="hpen" data-cmode="${S.cmode === "media" ? "all" : "media"}" aria-label="${S.cmode === "media" ? "Переписка" : "Медіа людини"}" aria-pressed="${S.cmode === "media"}">${ICON.media}</button><button class="hpen" data-cmenu aria-label="Дії з людиною">${ICON.more}</button></header>
 </div>
-    <div id="feed">${threadHtml()}</div>`;
+    <div id="feed">${S.cmode === "media" ? mediaView() : threadHtml()}</div>`;
 }
 
 // ---------- Асистент ----------
@@ -1281,7 +1332,7 @@ async function loadFeedChats() {
 
 async function openChat(id) {
   { const cc = (S.cchats || []).find((x) => x.chat_id === id); if (cc) cc.count = 0; }
-  listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; S.thr = null; S.thrMore = false; S.thrErr = null; S.cmode = "all"; buzz(); render(); window.scrollTo(0, 0);
+  listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; S.thr = null; S.thrMore = false; S.thrErr = null; S.cmode = "all"; S.media = undefined; S.mchat = null; S.mgroup = "all"; S.mmore = false; buzz(); render(); window.scrollTo(0, 0);
   const [fe, th] = await Promise.allSettled([api("feed", { chat_id: id, open: true }), api("chat_messages", { chat_id: id })]);
   if (fe.status === "fulfilled") { S.citems = fe.value.items || []; S.hasMore = !!fe.value.has_more; } else { S.citems = []; S.itemsErr = fe.reason; }
   if (th.status === "fulfilled") { S.thr = th.value.items || []; S.thrMore = !!th.value.has_more; S.thrSince = th.value.now || null; } else { S.thr = []; S.thrErr = th.reason; }
@@ -1327,7 +1378,7 @@ async function refreshThread() {
 setInterval(refreshThread, 3000);
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-cmode]");
-  if (b && S.cv != null) { S.cmode = b.dataset.cmode; S.scrollDown = true; render(); return; }
+  if (b && S.cv != null) { S.cmode = b.dataset.cmode; S.scrollDown = S.cmode !== "media"; render(); if (S.cmode === "media") { window.scrollTo(0, 0); if (S.mchat !== S.cv) loadMedia(true); } return; }
   if (ev.target.closest("[data-thrmore]")) moreThread();
 });
 async function moreFeed() {
@@ -1441,6 +1492,7 @@ function demoApi(action, body) {
   if (action === "logout") return Promise.resolve({ ok: true });
   if (action === "device_delete") return Promise.resolve({ devices: [{ id: 1, label: "iPhone · застосунок", last_seen: new Date().toISOString(), current: true }] });
   if (action === "bot_report") return Promise.resolve({ reply: "📊 Аналіз бота\n\n• Це демо-звіт. У справжньому застосунку тут стан бота й поради." });
+  if (action === "chat_media") return Promise.resolve({ items: [], has_more: false });
   if (action === "chats") return Promise.resolve({ chats: D.chats.filter((c) => c.name.toLowerCase().includes((body.q || "").toLowerCase())) });
   if (action === "event_delete") D.events = D.events.filter((e) => e.id !== body.id);
   if (action === "event_status") D.events = D.events.map((e) => (e.id === body.id ? { ...e, status: body.status } : e)).filter((e) => e.status !== "dismissed");
