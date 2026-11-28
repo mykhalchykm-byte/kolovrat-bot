@@ -1032,6 +1032,7 @@ function chatRows() {
   const list = S.cchats;
   let out = "";
   if (S.feedErr) out += `<div class="notice">Стрічка ще не підключена: створіть у Supabase таблицю <code>feed</code> (SQL з інструкції). ${esc(S.feedErr)}</div>`;
+  if (S.ovErr) out += `<div class="notice">Список чатів неповний: старіші чати не показуються. У Supabase → SQL Editor виконайте файл <code>userbot_history.sql</code> (${esc(S.ovErr)}).</div>`;
   if (list === null) return out + `<div class="empty">Завантаження…</div>`;
   const q = S.cq.trim().toLowerCase().replace(/^@/, "");
   const f = list.filter((c) => !q || String(c.name || "").toLowerCase().includes(q));
@@ -1407,6 +1408,7 @@ async function loadFeedChats() {
   try {
     const j = await api("feed_chats");
     S.cchats = j.chats || []; S.feedErr = j.feed_ready === false ? (j.feed_error || " ") : null;
+    S.ovErr = j.overview_ready === false ? (j.overview_error || "функції chat_overview немає") : null;
   } catch (e) { if (S.cchats === null) S.cchats = []; toast(errText(e)); }
   if (S.tab === "chats" && S.cv == null) refreshList();
 }
