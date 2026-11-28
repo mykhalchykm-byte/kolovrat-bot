@@ -1254,7 +1254,7 @@ async function openChat(id) {
   listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; S.thr = null; S.thrMore = false; S.thrErr = null; S.cmode = "all"; buzz(); render(); window.scrollTo(0, 0);
   const [fe, th] = await Promise.allSettled([api("feed", { chat_id: id, open: true }), api("chat_messages", { chat_id: id })]);
   if (fe.status === "fulfilled") { S.citems = fe.value.items || []; S.hasMore = !!fe.value.has_more; } else { S.citems = []; S.itemsErr = fe.reason; }
-  if (th.status === "fulfilled") { S.thr = th.value.items || []; S.thrMore = !!th.value.has_more; } else { S.thr = []; S.thrErr = th.reason; }
+  if (th.status === "fulfilled") { S.thr = th.value.items || []; S.thrMore = !!th.value.has_more; S.thrSince = th.value.now || null; } else { S.thr = []; S.thrErr = th.reason; }
   if (S.cv === id) { S.scrollDown = true; render(); }
 }
 async function moreThread() {
@@ -1264,23 +1264,37 @@ async function moreThread() {
     S.thr = [...(j.items || []), ...S.thr]; S.thrMore = !!j.has_more; render();
   } catch (e) { toast(errText(e)); }
 }
-// тихе оновлення відкритої переписки: нові, видалені й змінені повідомлення
+// живе оновлення відкритої переписки (кожні кілька секунд): нові, видалені й змінені повідомлення з'являються одразу
+let thrBusy = false;
 async function refreshThread() {
-  if (S.tab !== "chats" || S.cv == null || (S.cmode || "all") !== "all" || !S.thr) return;
-  const id = S.cv;
+  if (thrBusy || S.tab !== "chats" || S.cv == null || document.visibilityState !== "visible") return;
+  const id = S.cv, mode = S.cmode || "all";
+  thrBusy = true;
   try {
-    const j = await api("chat_messages", { chat_id: id });
-    if (S.cv !== id || !S.thr) return;
-    const fresh = j.items || [], map = new Map(S.thr.map((m) => [m.mid, m]));
-    for (const m of fresh) map.set(m.mid, m);
-    const next = [...map.values()].sort((a, b) => a.mid - b.mid);
-    const changed = JSON.stringify(next) !== JSON.stringify(S.thr.slice().sort((a, b) => a.mid - b.mid));
-    if (!changed) return;
-    const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 100, y = window.scrollY;
-    S.thr = next; render();
-    if (bottom) window.scrollTo(0, document.documentElement.scrollHeight); else window.scrollTo(0, y);
-  } catch (_) {}
+    if (mode === "all" && S.thr) {
+      const j = await api("chat_messages", { chat_id: id, since: S.thrSince || undefined });
+      if (S.cv !== id || !S.thr || (S.cmode || "all") !== "all") return;
+      S.thrSince = j.now || S.thrSince;
+      const fresh = j.items || []; if (!fresh.length) return;
+      const map = new Map(S.thr.map((m) => [m.mid, m]));
+      let changed = false;
+      for (const m of fresh) { const o = map.get(m.mid); if (!o || JSON.stringify({ ...o, url: 0 }) !== JSON.stringify({ ...m, url: 0 })) changed = true; map.set(m.mid, o && o.url && m.url ? { ...m, url: o.url } : m); }
+      if (!changed) return;
+      const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120, y = window.scrollY;
+      S.thr = [...map.values()].sort((a, b) => a.mid - b.mid); render();
+      window.scrollTo(0, bottom ? document.documentElement.scrollHeight : y);
+    } else if (mode === "del" && S.citems) {
+      const j = await api("feed", { chat_id: id });
+      if (S.cv !== id || !S.citems || (S.cmode || "all") !== "del") return;
+      const have = new Set(S.citems.map((x) => x.id)), fresh = (j.items || []).filter((x) => !have.has(x.id));
+      if (!fresh.length) return;
+      const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120, y = window.scrollY;
+      S.citems = [...S.citems, ...fresh].sort((a, b) => a.id - b.id); render();
+      window.scrollTo(0, bottom ? document.documentElement.scrollHeight : y);
+    }
+  } catch (_) {} finally { thrBusy = false; }
 }
+setInterval(refreshThread, 3000);
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-cmode]");
   if (b && S.cv != null) { S.cmode = b.dataset.cmode; S.scrollDown = true; render(); return; }
