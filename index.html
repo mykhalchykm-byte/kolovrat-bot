@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="light dark">
 <title>БОТ</title>
+<link rel="preconnect" href="https://telegram.org">
+<link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1332,11 +1334,11 @@ async function loadFeedChats() {
 
 async function openChat(id) {
   { const cc = (S.cchats || []).find((x) => x.chat_id === id); if (cc) cc.count = 0; }
-  listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; S.thr = null; S.thrMore = false; S.thrErr = null; S.cmode = "all"; S.media = undefined; S.mchat = null; S.mgroup = "all"; S.mmore = false; buzz(); render(); window.scrollTo(0, 0);
-  const [fe, th] = await Promise.allSettled([api("feed", { chat_id: id, open: true }), api("chat_messages", { chat_id: id })]);
-  if (fe.status === "fulfilled") { S.citems = fe.value.items || []; S.hasMore = !!fe.value.has_more; } else { S.citems = []; S.itemsErr = fe.reason; }
-  if (th.status === "fulfilled") { S.thr = th.value.items || []; S.thrMore = !!th.value.has_more; S.thrSince = th.value.now || null; } else { S.thr = []; S.thrErr = th.reason; }
-  if (S.cv === id) { S.scrollDown = true; render(); }
+  listScroll = window.scrollY; S.cv = id; S.citems = null; S.hasMore = false; S.itemsErr = null; S.thr = null; S.thrMore = false; S.thrErr = null; S.cmode = "all"; pollMs = 3000; S.media = undefined; S.mchat = null; S.mgroup = "all"; S.mmore = false; buzz(); render(); window.scrollTo(0, 0);
+  api("chat_messages", { chat_id: id }).then((v) => { S.thr = v.items || []; S.thrMore = !!v.has_more; S.thrSince = v.now || null; }, (e) => { S.thr = []; S.thrErr = e; })
+    .then(() => { if (S.cv === id) { S.scrollDown = true; render(); } });
+  api("feed", { chat_id: id, open: true }).then((v) => { S.citems = v.items || []; S.hasMore = !!v.has_more; }, (e) => { S.citems = []; S.itemsErr = e; })
+    .then(() => { if (S.cv === id && S.cmode === "del") render(); });
 }
 async function moreThread() {
   const first = S.thr && S.thr[0]; if (!first) return;
@@ -1362,7 +1364,7 @@ async function refreshThread() {
       for (const m of fresh) { const o = map.get(m.mid); if (!o || JSON.stringify({ ...o, url: 0 }) !== JSON.stringify({ ...m, url: 0 })) changed = true; map.set(m.mid, o && o.url && m.url ? { ...m, url: o.url } : m); }
       if (!changed) return;
       const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120, y = window.scrollY;
-      S.thr = [...map.values()].sort((a, b) => a.mid - b.mid); render();
+      S.thr = [...map.values()].sort((a, b) => a.mid - b.mid); thrHot = true; render();
       window.scrollTo(0, bottom ? document.documentElement.scrollHeight : y);
     } else if (mode === "del" && S.citems) {
       const j = await api("feed", { chat_id: id });
@@ -1370,12 +1372,15 @@ async function refreshThread() {
       const have = new Set(S.citems.map((x) => x.id)), fresh = (j.items || []).filter((x) => !have.has(x.id));
       if (!fresh.length) return;
       const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120, y = window.scrollY;
-      S.citems = [...S.citems, ...fresh].sort((a, b) => a.id - b.id); render();
+      S.citems = [...S.citems, ...fresh].sort((a, b) => a.id - b.id); thrHot = true; render();
       window.scrollTo(0, bottom ? document.documentElement.scrollHeight : y);
     }
   } catch (_) {} finally { thrBusy = false; }
 }
-setInterval(refreshThread, 3000);
+let pollMs = 3000, thrHot = false;
+async function pollLoop() { thrHot = false; await refreshThread(); pollMs = thrHot ? 3000 : Math.min(Math.round(pollMs * 1.4), 15000); setTimeout(pollLoop, pollMs); }
+setTimeout(pollLoop, 3000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pollMs = 3000; refreshThread(); } });
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-cmode]");
   if (b && S.cv != null) { S.cmode = b.dataset.cmode; S.scrollDown = S.cmode !== "media"; render(); if (S.cmode === "media") { window.scrollTo(0, 0); if (S.mchat !== S.cv) loadMedia(true); } return; }
