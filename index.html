@@ -338,6 +338,10 @@ html.web { --safe-top: calc(env(safe-area-inset-top, 0px) + 8px); }
 .setrow > span { font-size: 15px; color: var(--ink); }
 .setrow select { height: 38px; min-width: 128px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; }
 .setbox .note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+.ubbox .inp { margin-top: 10px; }
+.ubbox .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.ubbox .err { color: var(--danger); font-size: 13px; margin: 8px 0 0; }
+.ubbox .btn[disabled] { opacity: .5; }
 .pushbox .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .pushbox .note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 /* ================= Вигляд як в iOS ================= */
@@ -714,7 +718,7 @@ const tg = window.Telegram && window.Telegram.WebApp;
 const initData = (tg && tg.initData) || "";
 const DEMO = !initData && /^#demo/.test(location.hash); // перегляд без Telegram: сторінка/#demo
 // Поза Telegram (застосунок на iPhone) вхід за особистим кодом APP_KEY: він лежить лише в цьому пристрої
-const APP_VER = "v15";
+const APP_VER = "v16";
 const KEY_LS = "kb_app_key";
 const getKey = () => { try { return localStorage.getItem(KEY_LS) || ""; } catch (_) { return ""; } };
 const getTok = () => { try { return localStorage.getItem("kb_dev_token") || ""; } catch (_) { return ""; } };
@@ -734,7 +738,7 @@ const setKey = (v) => { try { v ? localStorage.setItem(KEY_LS, v) : localStorage
 if (!initData) document.documentElement.classList.add("web");
 
 const S = {
-  tz: "Europe/Kyiv", tab: "cal", events: [], chats: null, q: "", ai: null, role: "admin",
+  tz: "Europe/Kyiv", tab: "cal", events: [], chats: null, q: "", ai: null, role: "admin", userbot: false,
   sel: null, openId: null, sheet: false, loadingChats: false,
   cchats: null, cq: "", cv: null, citems: null, hasMore: false, itemsErr: null, feedErr: null,
   msgs: null, draft: "", busy: false, scrollDown: false,
@@ -890,10 +894,12 @@ function viewCal() {
 }
 
 function viewBot() {
+  if (S.userbot && !S.ub.st && !S.ub.loading) ubLoad();
   if (S.role !== "member" && S.devices === undefined) loadDevices();
   return `<header class="dayhead"><div class="daymeta"><div class="wd" style="font-size:28px;font-weight:800;letter-spacing:-.02em">Бот</div>
     <div class="mo">Налаштування застосунку</div></div></header>
     ${settingsBlock()}
+    ${userbotBlock()}
     ${pushBlock()}
     ${S.role === "member" ? logoutBlock() : devicesBlock()}`;
 }
@@ -903,6 +909,74 @@ async function loadDevices() {
   catch (e) { S.devices = []; S.devErr = e; }
   if (S.tab === "bot") { const y = window.scrollY; render(); window.scrollTo(0, y); }
 }
+// ---------- Юзербот: підключення свого Telegram-акаунта ----------
+S.ub = { st: null, loading: false, busy: false, err: "", phone: "", code: "", pass: "" };
+function userbotBlock() {
+  if (!S.userbot) return "";
+  return `<section class="block setbox ubbox" id="ubbox" aria-label="Юзербот">${ubInner()}</section>`;
+}
+function ubInner() {
+  const u = S.ub, st = u.st, dis = u.busy ? " disabled" : "";
+  const head = `<h2>Юзербот</h2>`;
+  const err = u.err ? `<p class="err" role="alert">${esc(u.err)}</p>` : "";
+  const refresh = `<div class="acts"><button class="btn ghost" data-ub="refresh">Оновити</button></div>`;
+  if (!st) return head + `<p class="note">Завантаження…</p>`;
+  if (!st.service) return head + `<p class="note">${esc(st.message || "Сервіс юзербота не відповідає.")}${st.saved ? " Ваш акаунт уже підключено, збережені дані не втрачено." : ""}</p>${refresh}`;
+  if (st.state === "starting") return head + `<p class="note">Сервіс щойно запустився. Зачекайте 2–3 хвилини й натисніть «Оновити».</p>${refresh}`;
+  if (st.state === "connected") {
+    const ok = st.detail === "працює";
+    return head + `<div class="setrow"><div><b>${ok ? "Підключено" : "Підключається…"}</b>${st.detail && !ok ? `<span class="pill">${esc(st.detail)}</span>` : ""}</div><button class="btn ghost danger" data-ub="logout"${dis}>Відключити</button></div>${err}
+      <p class="note">Нові, змінені й видалені повідомлення з особистих чатів вашого акаунта зберігаються тут, у вкладці «Чати». Щоб бот присилав сповіщення в Telegram, один раз надішліть йому /start.</p>${ok ? "" : refresh}`;
+  }
+  if (st.state === "code") return head + `<p class="note">Код надіслано в Telegram, у чат «Telegram». Введіть його вручну й нікому не передавайте та не пересилайте.</p>
+    <input class="inp num" data-ubf="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Код із Telegram" aria-label="Код із Telegram" value="${esc(u.code)}">${err}
+    <div class="acts"><button class="btn" data-ub="code"${dis}>Підтвердити</button><button class="btn ghost" data-ub="cancel"${dis}>Скасувати</button></div>`;
+  if (st.state === "password") return head + `<p class="note">На акаунті ввімкнено двоетапну перевірку. Введіть її пароль.</p>
+    <input class="inp" type="password" data-ubf="pass" autocomplete="off" maxlength="200" placeholder="Пароль двоетапної перевірки" aria-label="Пароль двоетапної перевірки" value="${esc(u.pass)}">${err}
+    <div class="acts"><button class="btn" data-ub="pass"${dis}>Увійти</button><button class="btn ghost" data-ub="cancel"${dis}>Скасувати</button></div>`;
+  return head + `<p class="note">Підключіть свій Telegram, щоб зберігати нові, змінені й видалені повідомлення з особистих чатів. Вхід відбувається тут, сесія зберігається в зашифрованому вигляді, відключити можна будь-коли. Входьте лише у свій власний акаунт.</p>
+    <input class="inp num" type="tel" data-ubf="phone" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+380…" aria-label="Номер телефону" value="${esc(u.phone)}">${err}
+    <div class="acts"><button class="btn" data-ub="send"${dis}>Надіслати код</button></div>`;
+}
+function ubRender() { const el = $("#ubbox"); if (el) el.innerHTML = ubInner(); }
+async function ubLoad() {
+  if (!S.userbot || S.ub.loading) return;
+  S.ub.loading = true;
+  try { S.ub.st = await api("userbot_state"); if (S.ub.st.available === false) S.userbot = false; }
+  catch (e) { S.ub.st = { service: false, message: errText(e) }; }
+  S.ub.loading = false;
+  if (S.userbot) ubRender(); else if (S.tab === "bot") render();
+}
+async function ubAct(act) {
+  const u = S.ub; if (u.busy) return;
+  const calls = { send: ["userbot_start", { phone: u.phone }], code: ["userbot_code", { code: u.code }], pass: ["userbot_password", { password: u.pass }], cancel: ["userbot_cancel", {}], logout: ["userbot_logout", {}] };
+  if (act === "logout" && !confirm("Відключити юзербота? Telegram завершить цю сесію, нові повідомлення перестануть зберігатися. Уже збережене лишиться.")) return;
+  u.busy = true; u.err = ""; ubRender();
+  try {
+    const j = await api(...calls[act]);
+    if (!j.ok) { u.err = j.message || "Не вдалося виконати дію."; if (["no_login", "code_expired", "telegram", "flood", "starting", "wrong_account"].includes(j.error)) setTimeout(ubLoad, 300); }
+    else {
+      u.st = { service: true, state: j.state, detail: j.detail || null };
+      if (j.state === "connected") { toast("Юзербота підключено"); u.phone = ""; setTimeout(ubLoad, 4000); }
+      if (j.state === "none") u.phone = act === "logout" ? "" : u.phone;
+    }
+  } catch (e) { u.err = errText(e); }
+  u.code = ""; u.pass = ""; u.busy = false;
+  ubRender();
+}
+document.addEventListener("input", (e) => {
+  const f = e.target.closest && e.target.closest("[data-ubf]"); if (!f) return;
+  S.ub[{ phone: "phone", code: "code", pass: "pass" }[f.dataset.ubf]] = f.value;
+});
+document.addEventListener("keydown", (e) => {
+  const f = e.target.closest && e.target.closest("[data-ubf]"); if (!f || e.key !== "Enter") return;
+  e.preventDefault(); ubAct({ phone: "send", code: "code", pass: "pass" }[f.dataset.ubf]);
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ub]"); if (!b) return;
+  if (b.dataset.ub === "refresh") { S.ub.st = null; S.ub.loading = false; ubRender(); ubLoad(); return; }
+  ubAct(b.dataset.ub);
+});
 function logoutBlock() {
   if (initData) return "";
   return `<section class="block setbox" aria-label="Обліковий запис"><h2>Обліковий запис</h2><div class="acts"><button class="btn ghost danger" data-memlogout>Вийти</button></div><p class="note">Після виходу на цьому пристрої потрібно знову ввести код із команди /app або /appcode у боті.</p></section>`;
@@ -1309,7 +1383,7 @@ function goTab(t) {
   if (t === "ai") S.scrollDown = true;
   render();
   if (t !== "ai") window.scrollTo(0, 0);
-  if (t === "bot") loadDevices();
+  if (t === "bot") { loadDevices(); if (S.userbot) ubLoad(); }
   if (t === "tasks") loadHabits();
   if (t === "chats") loadFeedChats();
   if (t === "ai" && S.msgs === null) loadAI();
@@ -1481,7 +1555,7 @@ function demoApi(action, body) {
     6: [ago(300, { id: 5, kind: "deleted", body: "ок, давай завтра", media_kind: null })],
   };
   window.__demo.ai ||= [{ role: "user", content: "Що в мене сьогодні?" }, { role: "assistant", content: "Сьогодні три події: дзвінок щодо проєкту о 12:50, кіно з Катею о 15:50 і вільний вечір. Можу запропонувати час для прогулянки." }];
-  if (action === "init") return Promise.resolve({ tz: "Europe/Kyiv", ai: "Groq", role: location.hash === "#demo-member" ? "member" : "admin", events: D.events, settings: { day_notice: true, morning_hour: 8, evening_hour: 20, morning_limit: 12, remind_min: 30 } });
+  if (action === "init") return Promise.resolve({ tz: "Europe/Kyiv", ai: "Groq", role: location.hash === "#demo-member" ? "member" : "admin", userbot: true, events: D.events, settings: { day_notice: true, morning_hour: 8, evening_hour: 20, morning_limit: 12, remind_min: 30 } });
   if (action === "feed_chats") {
     const rows = D.chats.map((c) => { const f = D.feed[c.chat_id]; const l = f && [...f].reverse().find((x) => x.kind === "deleted" || x.kind === "edited"); return { ...c, last_kind: l ? l.kind : null, last_body: l ? l.body : "", last_at: l ? l.at : null, count: f ? f.length : 0 }; });
     rows.sort((a, b) => (b.last_at || "").localeCompare(a.last_at || ""));
@@ -1496,6 +1570,8 @@ function demoApi(action, body) {
   if (action === "assistant_clear") { D.ai = []; return Promise.resolve({ ok: true }); }
   if (action === "event_edit") { const e = D.events.find((x) => x.id === body.id); if (e) { const ms = new Date(body.start).getTime(); e.title = body.title; e.start_at = new Date(ms).toISOString(); e.end_at = new Date(ms + body.duration_min * 60000).toISOString(); e.notes = body.notes || null; e.remind_min = body.remind_min; } return Promise.resolve({ events: D.events }); }
   if (action.startsWith("habit")) return Promise.resolve({ habits: [], checks: [], today: todayKey() });
+  if (action === "userbot_state") return Promise.resolve({ available: true, service: true, state: window.__ub || "none", detail: window.__ub === "connected" ? "працює" : null, saved: window.__ub === "connected" });
+  if (action.startsWith("userbot_")) { const next = { start: "code", code: "connected", password: "connected", cancel: "none", logout: "none" }[action.slice(8)]; window.__ub = next; return Promise.resolve({ ok: true, state: next }); }
   if (action === "devices") return Promise.resolve({ devices: [{ id: 1, label: "iPhone · застосунок", last_seen: new Date().toISOString(), current: true }, { id: 2, label: "Mac · Safari", last_seen: new Date(Date.now() - 86400000).toISOString(), current: false }] });
   if (action === "logout") return Promise.resolve({ ok: true });
   if (action === "device_delete") return Promise.resolve({ devices: [{ id: 1, label: "iPhone · застосунок", last_seen: new Date().toISOString(), current: true }] });
@@ -1949,7 +2025,7 @@ async function start() {
   }
   try {
     const j = await api("init");
-    Object.assign(S, { tz: j.tz || S.tz, ai: j.ai, events: j.events || [], settings: j.settings || null, role: j.role || "admin" });
+    Object.assign(S, { tz: j.tz || S.tz, ai: j.ai, events: j.events || [], settings: j.settings || null, role: j.role || "admin", userbot: !!j.userbot });
     S.sel = todayKey();
     render();
     if (!initData && !DEMO) { pushState(); goFromHash(); migrateToken(); }
