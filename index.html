@@ -1109,12 +1109,10 @@ function viewChat() {
       return sep + card(it);
     }).join("");
   }
-  const mode = S.cmode || "all";
   return `<div class="cstick"><header class="chead"><button class="back" data-back aria-label="До списку чатів">${ICON.back}</button>
     <div class="cm"><div class="cn">${esc(c.name)}</div></div><button class="hpen" data-cmenu aria-label="Дії з людиною">${ICON.more}</button></header>
-    <div class="seg" role="tablist" aria-label="Режим чату"><button role="tab" data-cmode="all" aria-selected="${mode === "all"}">Усі повідомлення</button><button role="tab" data-cmode="del" aria-selected="${mode === "del"}">Видалене й змінене</button></div>
 </div>
-    <div id="feed">${mode === "all" ? threadHtml() : body}</div>`;
+    <div id="feed">${threadHtml()}</div>`;
 }
 
 // ---------- Асистент ----------
