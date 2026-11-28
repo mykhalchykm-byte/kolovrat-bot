@@ -674,6 +674,14 @@ span.hchk { border-style: dashed; opacity: .7; }
 .vnote.playing .vpl { opacity: 0; }
 .vtime { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(0,0,0,.5); color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
 .msg.del .vm, .msg.del .vnote { opacity: .7; }
+/* Файли як у Telegram */
+.fdoc { display: flex; align-items: center; gap: 12px; min-width: 220px; max-width: 100%; padding: 2px 0 4px; color: inherit; text-decoration: none; }
+.fdoc .fic { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; position: relative; }
+.fdoc .fic svg { width: 24px; height: 24px; }
+.fdoc .fic .fx { position: absolute; bottom: -2px; right: -2px; background: var(--surface); color: var(--ink); font-size: 8px; font-weight: 800; line-height: 1; padding: 2px 3px; border-radius: 4px; text-transform: uppercase; box-shadow: 0 0 0 1px var(--line); }
+.fdoc .fnm { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.fdoc .fsz { color: var(--muted); font-size: 13px; margin-top: 1px; }
+.fdoc .ftx { min-width: 0; flex: 1; }
 /* Стікери */
 .stk { width: 160px !important; height: 160px !important; max-width: 100%; max-height: none !important; object-fit: contain; background: none; border-radius: 0 !important; display: block; margin: 0 0 2px !important; }
 .stk.lot svg { width: 100%; height: 100%; display: block; }
@@ -797,7 +805,7 @@ function render() {
   app.innerHTML = v + tabbar() + (S.sheet ? sheet() : "") + (S.hsheet ? habitSheet() : "") + (S.rsheet ? renameSheet() : "") + (S.msheet ? menuSheet() : "") + (S.ssheet ? studySheet() : "") + (S.wsheet ? workSheet() : "");
   document.body.classList.remove("kb");
   bind();
-  initStickers();
+  initStickers(); fillFileSizes();
   syncBack();
   if (S.scrollDown) { S.scrollDown = false; window.scrollTo(0, document.documentElement.scrollHeight); }
 }
@@ -1034,6 +1042,29 @@ document.addEventListener("error", async (e) => {
     img.replaceWith(Object.assign(document.createElement("div"), { className: "mdn", textContent: "Стікер" }));
   } catch (_) {}
 }, true);
+const FILE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>`;
+function fileSize(n) { n = +n; if (!Number.isFinite(n) || n <= 0) return ""; if (n < 1024) return n + " Б"; if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0).replace(".", ",") + " КБ"; return (n / 1048576).toFixed(1).replace(".", ",") + " МБ"; }
+// ім'я й розмір, вшиті бекендом у шлях файлу: <msg>_<ts>_<size>_<base64url(ім'я)>.<ext>
+function fileInfo(url) {
+  const path = String(url).split("?")[0], m = /\/(\d+)_(\d+)(?:_(\d+)_([A-Za-z0-9_-]*))?(\.[A-Za-z0-9]+)?$/.exec(path);
+  let name = "", size = m && m[3] ? +m[3] : 0;
+  if (m && m[4]) { try { const b = atob(m[4].replace(/-/g, "+").replace(/_/g, "/")); name = new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))); } catch (_) {} }
+  const ext = ((m && m[5]) || "").slice(1).toLowerCase();
+  if (!name) name = "Файл" + (ext ? "." + ext : "");
+  return { name, size, ext };
+}
+function docHtml(url) {
+  const u = esc(url), f = fileInfo(url);
+  return `<a class="fdoc" href="${u}" target="_blank" rel="noopener" download="${esc(f.name)}"><span class="fic">${FILE_SVG}${f.ext ? `<span class="fx">${esc(f.ext.slice(0, 4))}</span>` : ""}</span><span class="ftx"><div class="fnm">${esc(f.name)}</div><div class="fsz num" data-fsz="${u}">${fileSize(f.size) || "Документ"}</div></span></a>`;
+}
+// старі файли без розміру в шляху: розмір дізнаємось із заголовка Content-Length
+const _szSeen = new Set();
+function fillFileSizes(root = document) {
+  root.querySelectorAll("[data-fsz]").forEach((el) => {
+    const url = el.dataset.fsz; if (_szSeen.has(url) || fileInfo(url).size) return; _szSeen.add(url);
+    fetch(url, { method: "HEAD" }).then((r) => { const n = r.headers.get("content-length"); if (n) document.querySelectorAll("[data-fsz]").forEach((x) => { if (x.dataset.fsz === url) x.textContent = fileSize(n); }); }).catch(() => {});
+  });
+}
 function mediaHtml(it) {
   if (!it.media_kind) return "";
   const label = MEDIA[it.media_kind] || "Файл";
@@ -1050,6 +1081,7 @@ function mediaHtml(it) {
   if (it.media_kind === "voice") return `<div class="vm" data-vm><button type="button" class="vplay" data-vplay aria-label="Відтворити">${PLAY_SVG}${PAUSE_SVG}</button><div class="vw" data-vseek>${waveBars(it.url)}</div><span class="vd num">0:00</span><button type="button" class="vspd" data-vspd aria-label="Швидкість">1×</button><audio src="${u}" preload="metadata"></audio></div>`;
   if (["video", "animation"].includes(it.media_kind)) return `<video src="${u}#t=0.1" controls playsinline preload="metadata"></video>`;
   if (it.media_kind === "audio") return `<audio src="${u}" controls preload="none"></audio>`;
+  if (it.media_kind === "document") return docHtml(it.url);
   return `<div class="mdn"><a href="${u}" target="_blank" rel="noopener">${esc(label)}: відкрити</a></div>`;
 }
 
