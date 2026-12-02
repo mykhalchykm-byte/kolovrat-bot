@@ -741,7 +741,7 @@ const setKey = (v) => { try { v ? localStorage.setItem(KEY_LS, v) : localStorage
 if (!initData) document.documentElement.classList.add("web");
 
 const S = {
-  tz: "Europe/Kyiv", tab: "cal", events: [], chats: null, q: "", ai: null, role: "admin", userbot: false,
+  tz: "Europe/Kyiv", tab: "chats", events: [], chats: null, q: "", ai: null, role: "admin", userbot: false,
   sel: null, openId: null, sheet: false, loadingChats: false,
   cchats: null, cq: "", cv: null, citems: null, hasMore: false, itemsErr: null, feedErr: null,
   msgs: null, draft: "", busy: false, scrollDown: false,
@@ -821,8 +821,8 @@ const ICON = {
 function render() {
   const app = $("#app");
   let v;
-  if (S.tab === "cal") v = viewCal();
-  else if (S.tab === "chats") v = S.cv != null ? viewChat() : viewChats();
+  if (S.tab === "cal") S.tab = "chats"; // календар прибрано
+  if (S.tab === "chats") v = S.cv != null ? viewChat() : viewChats();
   else if (S.tab === "tasks") v = viewTasks();
   else if (S.tab === "ai") v = viewAI();
   else v = viewBot();
@@ -837,7 +837,6 @@ function render() {
 function tabbar() {
   const full = true;
   return `<nav class="tabbar"><div class="tabs" role="tablist">
-    ${full ? `<button class="tab" role="tab" data-tab="cal" aria-selected="${S.tab === "cal"}">${ICON.cal}Календар</button>` : ""}
     <button class="tab" role="tab" data-tab="chats" aria-selected="${S.tab === "chats"}">${ICON.chats}Чати</button>
     ${full ? `<button class="tab" role="tab" data-tab="tasks" aria-selected="${S.tab === "tasks"}">${ICON.tasks}Завдання</button>` : ""}
     ${full ? `<button class="tab" role="tab" data-tab="ai" aria-selected="${S.tab === "ai"}">${ICON.ai}БОТІК</button>` : ""}
@@ -904,10 +903,9 @@ function viewBot() {
   if (S.role !== "member" && S.devices === undefined) loadDevices();
   return `<header class="dayhead"><div class="daymeta"><div class="wd" style="font-size:28px;font-weight:800;letter-spacing:-.02em">Бот</div>
     <div class="mo">Налаштування застосунку</div></div></header>
-    ${settingsBlock()}
     ${userbotBlock()}
     ${pushBlock()}
-    ${S.role === "member" ? logoutBlock() : devicesBlock()}`;
+    ${S.role === "member" ? logoutBlock() : devicesBlock() + purgeBlock()}`;
 }
 async function loadDevices() {
   S.devices = S.devices || null; // null = завантаження
@@ -991,6 +989,25 @@ document.addEventListener("click", (ev) => {
   if (!ev.target.closest("[data-memlogout]")) return;
   if (!confirm("Вийти на цьому пристрої?")) return;
   (async () => { try { await api("logout"); } catch (_) {} setTok(""); setKey(""); S.devices = undefined; S.push = { sub: null }; showLogin(); })();
+});
+// Лише для адміністратора: повне видалення даних другого користувача
+function purgeBlock() {
+  return `<section class="block setbox" aria-label="Користувач"><h2>Другий користувач</h2>
+    <p class="note">Видаляє з сервера все, що належить другому користувачу: його сесію Telegram, листування, файли, налаштування та підключення. Це не можна скасувати.</p>
+    <button class="btn danger" data-purge>Видалити дані користувача</button></section>`;
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-purge]"); if (!b) return;
+  if (!confirm("Видалити назавжди всі дані другого користувача з сервера?")) return;
+  const word = prompt("Для підтвердження напишіть слово ВИДАЛИТИ");
+  if (word !== "ВИДАЛИТИ") { toast("Скасовано"); return; }
+  b.disabled = true;
+  (async () => {
+    try {
+      const j = await api("purge_user", { confirm: word });
+      alert(j.message || (j.ok ? "Готово" : "Не вдалося"));
+    } catch (e) { toast(errText(e)); } finally { b.disabled = false; }
+  })();
 });
 function devicesBlock() {
   const fmt = (x) => new Date(x).toLocaleString("uk-UA", { timeZone: S.tz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
